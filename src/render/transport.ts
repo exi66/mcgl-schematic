@@ -1,4 +1,4 @@
-// Transport pipe (212), ported from the game client's renderer (RenderBlocks, render type 130).
+// Transport pipe (212) and node (209), ported from the game client's renderer (RenderBlocks, render type 130).
 // The client keeps the pipe's connections in its tile entity; a schematic has none, so they are derived from
 // neighbours with the client's own rule (see pipeConnections). The geometry code below is a line-by-line port
 // of the client method; `R` stands in for its RenderBlocks state (current bounds, UV rotation, texture).
@@ -17,21 +17,92 @@ const DZ = [0, 0, -1, 1, 0, 0];
 /** Steel block texture: the pipe frame rods. */
 const STEEL = 497;
 
+/** Opposite side. */
+const OPP = [1, 0, 3, 2, 5, 4];
+/** Blocks with an inventory: a node of type 0/2 attaches to them (the client's "container" check). */
+const CONTAINERS = new Set([54, 61, 62, 159, 221, 226]);
+
+const isTube = (id: number) => id === TRANSPORT_PIPE || id === TRANSPORT_NODE;
+
+/**
+ * Side a node points to. The client keeps it in the tile entity (set on placing, then adjusted by the node's
+ * type); a schematic has none, so it is derived with the client's own search over the neighbours, starting
+ * from the default direction −X:
+ * 0, 2 — the first container around (−X, +X, down, up, −Z, +Z);
+ * 4 — the last side with a pipe whose opposite side also has one (a straight pass-through);
+ * 5, 10 — the last air side whose opposite side has a pipe;
+ * 9 — towards the paired node (both nodes of a pair share the positive side of that axis);
+ * other types keep the default.
+ */
+export function nodeDirection(v: Voxels, x: number, y: number, z: number): number {
+  const meta = v.meta(x, y, z);
+  const nid = (s: number) => v.id(x + DX[s], y + DY[s], z + DZ[s]);
+  const tube = (s: number) => isTube(nid(s));
+  switch (meta) {
+    case 0:
+    case 2:
+      for (let i = 0; i < 6; i++) {
+        const s = (4 + i) % 6;
+        if (CONTAINERS.has(nid(s))) return s;
+      }
+      return 4;
+    case 4:
+    case 9: {
+      if (meta === 9) {
+        for (let s = 0; s < 6; s++) {
+          if (nid(s) === TRANSPORT_NODE && v.meta(x + DX[s], y + DY[s], z + DZ[s]) === 9) return s | 1;
+        }
+      }
+      let dir = -1;
+      for (let s = 0; s < 6; s++) if (tube(s) && (dir < 0 || tube(OPP[s]))) dir = s;
+      return dir < 0 ? 4 : dir;
+    }
+    case 5:
+    case 10: {
+      let dir = -1;
+      for (let s = 0; s < 6; s++) if (nid(s) === 0 && (dir < 0 || tube(OPP[s]))) dir = s;
+      return dir < 0 ? 4 : dir;
+    }
+    default:
+      return 4;
+  }
+}
+
 /**
  * Connection bits as the client computes them: bit = side (0 down, 1 up, 2 −Z, 3 +Z, 4 −X, 5 +X).
  * A pipe connects to another pipe or a node; pipes connect if their colours (meta) match or one is a coupling (3).
  * Nodes keep their colour in the tile entity, which a schematic lacks, so a node connects to any pipe.
+ * Node types restrict this: 4 and (as a neighbour) 9 pass only along their axis, 5 does not connect on its
+ * direction side, 0/2 also connect on that side to a container.
  */
 export function pipeConnections(v: Voxels, x: number, y: number, z: number): number {
   const self = v.id(x, y, z);
+  const isNode = self === TRANSPORT_NODE;
   const color = self === TRANSPORT_PIPE ? v.meta(x, y, z) : -1;
+  const nodeMeta = isNode ? v.meta(x, y, z) : -1;
+  const dir = isNode ? nodeDirection(v, x, y, z) : -1;
   let bits = 0;
   for (let s = 0; s < 6; s++) {
     const nx = x + DX[s],
       ny = y + DY[s],
       nz = z + DZ[s];
     const n = v.id(nx, ny, nz);
-    if (n !== TRANSPORT_PIPE && n !== TRANSPORT_NODE) continue;
+    if (isNode) {
+      if (nodeMeta === 4 && s !== dir && s !== OPP[dir]) continue;
+      if (nodeMeta === 5 && s === dir) continue;
+      if ((nodeMeta === 0 || nodeMeta === 2) && s === dir && CONTAINERS.has(n)) {
+        bits |= 1 << s;
+        continue;
+      }
+    }
+    if (!isTube(n)) continue;
+    if (n === TRANSPORT_NODE) {
+      const m = v.meta(nx, ny, nz);
+      if (m === 4 || m === 9) {
+        const nd = nodeDirection(v, nx, ny, nz);
+        if (s !== nd && s !== OPP[nd]) continue;
+      }
+    }
     const other = n === TRANSPORT_PIPE ? v.meta(nx, ny, nz) : -1;
     const ok = color < 0 || other < 0 || color === other || color === 3 || other === 3;
     if (ok) bits |= 1 << s;
@@ -46,6 +117,8 @@ class PipeRenderer {
   b: Bounds = { x0: 0, y0: 0, z0: 0, x1: 1, y1: 1, z1: 1 };
   rot: UvRot = [0, 0, 0, 0, 0, 0];
   tex = STEEL;
+  /** Texture per side overriding `tex` (the client's world-aware block texture of a node). */
+  texSide: number[] | null = null;
   constructor(
     private readonly g: GeoBuilder,
     private readonly v: Voxels,
@@ -75,7 +148,7 @@ class PipeRenderer {
     const inset = [b.y0 > 0, b.y1 < 1, b.z0 > 0, b.z1 < 1, b.x0 > 0, b.x1 < 1];
     for (let s = 0; s < 6; s++) {
       if (!inset[s] && opaque(s)) continue;
-      this.face(s, this.x, this.y, this.z, this.tex);
+      this.face(s, this.x, this.y, this.z, this.texSide ? this.texSide[s] : this.tex);
     }
   }
 
@@ -108,6 +181,66 @@ export function setOpaqueTest(f: (id: number) => boolean): void {
   opaqueIds = f;
 }
 
+/**
+ * The node-specific part of render type 130 (client: the `transportNode` branch before the frame rods).
+ * `dir` is the node's direction (see nodeDirection), `bits` its connections. Tint and powered/filter states
+ * live in the tile entity and are not drawn: faces are white, filters are the plain type.
+ */
+function drawNodeBody(R: PipeRenderer, x: number, y: number, z: number, bits: number, meta: number, dir: number): void {
+  const p = 1 / 16;
+  /** Face of side s pulled `o` into the block (the client passes block position ∓ o with the side's own bound). */
+  const inset = (s: number, o: number, tex: number) => R.face(s, x - DX[s] * o, y - DY[s] * o, z - DZ[s] * o, tex);
+  const axis = (s: number) => s >> 1;
+  if (meta === 1) {
+    R.bounds(0, 0, 0, 1, 1, 1);
+    for (let s = 0; s < 6; s++) {
+      if (s !== dir) inset(s, 0.1875, 864 + ((bits >> s) & 1 ? 2 : 4));
+    }
+  } else if (meta === 3 || meta === 5) {
+    R.bounds(0, 0, 0, 1, 1, 1);
+    inset(dir, 0.1875, 866);
+  } else if (meta === 4) {
+    R.bounds(p, p, p, 15 * p, 15 * p, 15 * p);
+    for (let s = 0; s < 6; s++) if (axis(s) !== axis(dir)) inset(s, 0.126, 869);
+  } else if (meta === 6) {
+    R.bounds(p, p, p, 15 * p, 15 * p, 15 * p);
+    for (let s = 0; s < 6; s++) if (s !== OPP[dir]) inset(s, 0.126, 870);
+  } else if (meta >= 7 && meta <= 10) {
+    let o = 0.1875;
+    let tex = 870 + (meta - 7) * 2 + 1;
+    if (meta === 10) tex--;
+    else if (meta === 9) {
+      tex += 2;
+      o = 0.125;
+    }
+    R.bounds(o, o, o, 1 - o, 1 - o, 1 - o);
+    for (let s = 0; s < 6; s++) {
+      if (((bits >> s) & 1) === 0 || meta === 9) R.face(s, x, y, z, meta === 9 && s === dir ? tex - 10 : tex);
+    }
+  } else if (meta === 0 || meta === 2) {
+    // A 3-px plate on the direction side plus a thinner stem through it; the client's per-side texture of a node:
+    // the two faces along the direction 865, the four others 867.
+    const plate: [number, number, number, number, number, number][] = [
+      [p, 0, p, 15 * p, 3 * p, 15 * p],
+      [p, 13 * p, p, 15 * p, 1, 15 * p],
+      [p, p, 0, 15 * p, 15 * p, 3 * p],
+      [p, p, 13 * p, 15 * p, 15 * p, 1],
+      [0, p, p, 3 * p, 15 * p, 15 * p],
+      [13 * p, p, p, 1, 15 * p, 15 * p],
+    ];
+    R.texSide = [0, 1, 2, 3, 4, 5].map((s) => (s === dir || s === OPP[dir] ? 865 : 867));
+    R.bounds(...plate[dir]);
+    R.standard();
+    const b = R.b;
+    // The stem keeps the plate's extent along the direction axis and is 0.25..0.75 across it.
+    if (dir <= 1) R.bounds(0.25, b.y0, 0.25, 0.75, b.y1, 0.75);
+    else if (dir <= 3) R.bounds(0.25, 0.25, b.z0, 0.75, 0.75, b.z1);
+    else R.bounds(b.x0, 0.25, 0.25, b.x1, 0.75, 0.75);
+    R.standard();
+    R.texSide = null;
+  }
+}
+
 /** Draws a transport pipe at x, y, z. */
 export function drawTransportPipe(g: GeoBuilder, v: Voxels, x: number, y: number, z: number): void {
   const R = new PipeRenderer(g, v, x, y, z);
@@ -118,12 +251,7 @@ export function drawTransportPipe(g: GeoBuilder, v: Voxels, x: number, y: number
   const isNode = v.id(x, y, z) === TRANSPORT_NODE;
   // Pipe colour = meta; a node keeps it in its tile entity — drawn black (0).
   const color = isNode ? 0 : v.meta(x, y, z);
-  if (isNode) {
-    // Node body (simplified: the client also draws type- and direction-specific parts from the tile entity).
-    R.bounds(1 / 16, 1 / 16, 1 / 16, 15 / 16, 15 / 16, 15 / 16);
-    R.tex = 870;
-    R.standard();
-  }
+  if (isNode) drawNodeBody(R, x, y, z, var5, v.meta(x, y, z), nodeDirection(v, x, y, z));
   const var7 = (var5 & 32) > 0;
   const var8 = (var5 & 16) > 0;
   const var9 = (var5 & 8) > 0;

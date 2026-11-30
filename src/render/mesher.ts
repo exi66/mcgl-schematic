@@ -20,6 +20,21 @@ import {
 } from './faces';
 import { GeoBuilder, type GeoArrays } from './geometry';
 import { drawTransportPipe, setOpaqueTest } from './transport';
+import {
+  drawCactus,
+  drawCocoa,
+  drawCrops,
+  drawPane,
+  drawFire,
+  drawLadder,
+  drawLily,
+  drawStem,
+  drawVine,
+} from './special';
+import { drawCross } from './plants';
+import { drawWedge } from './wedge';
+import { STAIRS, stairBoxes } from './stairs';
+import { HOOK_WALLS, drawRail, drawTripwire, drawTripwireHook } from './mechanisms';
 
 /** Voxel access; returns 0 for air, out of bounds and hidden blocks. */
 export interface Voxels {
@@ -34,6 +49,9 @@ export interface ModelInstance {
   z: number;
   /** Metadata that picks the model rotation (0 — none). */
   rotation: number;
+  /** Shift from the block centre in blocks (large chests). */
+  dx?: number;
+  dz?: number;
 }
 
 export interface MeshOutput {
@@ -57,11 +75,18 @@ export interface Region {
 
 const A = 512;
 /** Glass-like blocks: faces between two blocks of the same id are not drawn. */
-const CULL_SAME = new Set([20, 79, 135, 154, 229, 248]);
+const CULL_SAME = new Set([18, 20, 79, 135, 154, 229, 248]);
 /** Non-solid materials (fluids treat them as empty when computing surface heights). */
 const NON_SOLID = new Set([0, 55, 69, 75, 76, 93, 94, 138, 170]);
 /** Metal material: the superconductor with meta 1..3 connects only to these. */
 const METAL = new Set([42, 131, 158, 159, 161, 172, 178, 179]);
+
+/** Blocks a pane joins: panes, glass, stairs and any solid block. */
+const paneJoins = (id: number): boolean =>
+  id === 102 || id === 101 || id === 253 || id === 20 || STAIRS.has(id) || isOpaque(id);
+
+/** The block a grown stem bends towards (a pumpkin). */
+const STEM_FRUIT = 86;
 
 function isOpaque(id: number): boolean {
   if (id === 0) return false;
@@ -101,6 +126,20 @@ export function meshRegion(v: Voxels, r: Region): MeshOutput {
             drawCube(ctx, g, d, x, y, z, meta);
             break;
           case 'model': {
+            if (d.place) {
+              const pl = d.place(v, x, y, z, meta);
+              if (pl)
+                models.push({
+                  model: pl.model,
+                  x,
+                  y,
+                  z,
+                  rotation: pl.rotation ?? (d.rotateModel ? meta : 0),
+                  dx: pl.dx,
+                  dz: pl.dz,
+                });
+              break;
+            }
             const m = d.model?.(meta);
             if (m) models.push({ model: m, x, y, z, rotation: d.rotateModel ? meta : 0 });
             else drawCube(ctx, g, d, x, y, z, meta);
@@ -135,12 +174,91 @@ export function meshRegion(v: Voxels, r: Region): MeshOutput {
             break;
           case 'none':
             break;
+          case 'bounded':
+            if (d.bounds) drawBounded(ctx, g, d, x, y, z, meta, d.bounds(meta));
+            break;
+          case 'pane':
+            drawPane(g, v, x, y, z, d.tex(0, meta), 148 + meta, paneJoins, (nx, ny, nz) => {
+              const n = v.id(nx, ny, nz);
+              return n !== d.id && !isOpaque(n);
+            });
+            break;
+          case 'cocoa':
+            drawCocoa(g, v, x, y, z, d.tex(0, meta));
+            break;
+          case 'ladder':
+            drawLadder(g, v, x, y, z, d.tex(0, meta));
+            break;
+          case 'vine':
+            drawVine(g, v, x, y, z, d.tex(0, meta), isOpaque(v.id(x, y + 1, z)));
+            break;
+          case 'crops':
+            drawCrops(g, x, y, z, d.tex(0, meta));
+            break;
+          case 'lily':
+            drawLily(g, x, y, z, d.tex(0, meta));
+            break;
+          case 'stem':
+            drawStem(g, v, x, y, z, meta, d.tex(0, meta), STEM_FRUIT);
+            break;
+          case 'cactus':
+            drawCactus(g, x, y, z, d.tex(0, meta), (s) => !isOpaque(v.id(x + DX[s], y + DY[s], z + DZ[s])));
+            break;
+          case 'fire':
+            drawFire(g, v, x, y, z, d.tex(0, meta), isOpaque);
+            break;
+          case 'boxes':
+            for (const b of d.boxes?.(v, x, y, z, meta) ?? [])
+              drawBox(
+                g,
+                x,
+                y,
+                z,
+                b,
+                b.tex ?? ((s) => d.tex(s as Side, meta)),
+                b.all ? () => true : (s) => sideVisible(v, x, y, z, s, b, d.id),
+                b.rot ?? d.uvRot?.(meta),
+                (s) => d.tint?.(s, meta),
+              );
+            break;
+          case 'wedge':
+            drawWedge(g, x, y, z, (s) => d.tex(s as Side, meta), meta);
+            break;
+          case 'cross':
+            drawCross(g, x, y, z, d.tex(0, meta), d.tint?.(1, meta));
+            break;
+          case 'stairs':
+            for (const b of stairBoxes(v, x, y, z, meta)) drawBounded(ctx, g, d, x, y, z, meta, b);
+            break;
+          case 'rail':
+            // Powered and detector rails keep the shape in the low 3 bits.
+            drawRail(g, x, y, z, d.id === 66 ? meta : meta & 7, d.tex(0, meta));
+            break;
+          case 'tripwire':
+            drawTripwire(g, v, x, y, z, meta);
+            break;
+          case 'tripwireHook':
+            drawTripwireHook(
+              g,
+              v,
+              x,
+              y,
+              z,
+              meta,
+              d.tex(0, meta),
+              (id, m, side) => (HOOK_WALLS.has(id) ? (BLOCKS.get(id)?.tex(side as Side, m) ?? null) : null),
+              isOpaque(v.id(x, y - 1, z)),
+            );
+            break;
           case 'transport':
             drawTransportPipe(g, v, x, y, z);
             break;
-          case 'cauldron':
-            drawCauldron(ctx, g, d, x, y, z, meta);
+          case 'cauldron': {
+            const m = d.model?.(meta);
+            if (m) models.push({ model: m, x, y, z, rotation: 0 });
+            else drawCauldron(ctx, g, d, x, y, z, meta);
             break;
+          }
           case 'barrier': {
             // Thin along X unless there is a barrier on the X axis (then thin along Z), all faces drawn.
             const alongX = v.id(x - 1, y, z) === id || v.id(x + 1, y, z) === id;
@@ -195,7 +313,28 @@ function drawCube(c: Ctx, g: GeoBuilder, d: BlockDef, x: number, y: number, z: n
     FULL,
     (s) => d.tex(s as Side, meta),
     (s) => sideVisible(c.v, x, y, z, s, FULL, d.id),
+    d.uvRot?.(meta),
+    (s) => d.tint?.(s, meta),
   );
+  if (d.overlay) {
+    // A tinted texture a hair above the faces (the fringe of a grass block).
+    const e = 0.001;
+    for (let s = 0; s < 6; s++) {
+      const o = d.overlay(s, meta);
+      if (!o || !sideVisible(c.v, x, y, z, s, FULL, d.id)) continue;
+      drawBox(
+        g,
+        x,
+        y,
+        z,
+        box(-e, -e, -e, 1 + e, 1 + e, 1 + e),
+        () => o.tex,
+        (side) => side === s,
+        NO_ROT,
+        o.tint,
+      );
+    }
+  }
 }
 
 function drawBounded(

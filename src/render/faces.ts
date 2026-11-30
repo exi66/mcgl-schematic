@@ -367,12 +367,13 @@ export function drawBox(
   tex: (side: number) => number,
   sides: (side: number) => boolean,
   rot: UvRot = NO_ROT,
-  tint: [number, number, number] = [1, 1, 1],
+  tint: [number, number, number] | ((side: number) => [number, number, number] | undefined) = [1, 1, 1],
 ): void {
   for (let s = 0; s < 6; s++) {
     if (!sides(s)) continue;
     const sh = SHADE[s];
-    g.color(sh * tint[0], sh * tint[1], sh * tint[2]);
+    const t = (typeof tint === 'function' ? tint(s) : tint) ?? [1, 1, 1];
+    g.color(sh * t[0], sh * t[1], sh * t[2]);
     FACE_FNS[s](g, x, y, z, b, tex(s), rot[s]);
   }
 }

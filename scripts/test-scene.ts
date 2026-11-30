@@ -11,6 +11,46 @@ export const UNKNOWN_IDS = [1, 7, 250];
 export function variants(d: BlockDef): number[] {
   const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
   switch (d.id) {
+    case 38: // rose and ficus
+      return [0, 4];
+    case 140: // large bush: lower/upper half × kind
+      return range(0, 5);
+    case 17: // log: wood kind × axis
+      return range(0, 11);
+    case 217: // quartz: block, chiseled, pillars
+      return range(0, 4);
+    case 78: // snow layers
+      return range(0, 7);
+    case 113: // tile: slab, floor lattice, ceiling lattice
+      return range(0, 2);
+    case 241: // niobium: cluster size
+      return range(0, 3);
+    case 213: // end portal frame: turn, with an eye
+      return [...range(0, 3), ...range(4, 7)];
+    case 197: // cocoa: direction × age
+      return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    case 65: // ladder: wall side
+      return range(2, 5);
+    case 18: // leaves: oak, spruce, birch, tropical
+      return range(0, 3);
+    case 31: // tall grass, fern
+      return [0, 2];
+    case 146: // palm leaves: layers, bamboo
+      return [0, 1, 2, 3, 4, 8];
+    case 233: // diagonal half-block: every orientation
+      return range(0, 15);
+    case 59: // wheat: growth stages
+      return range(0, 7);
+    case 104: // stem: young, grown
+      return [0, 3, 7];
+    case 116: // jump vine: wall side
+      return range(2, 5);
+    case 106: // vine: single walls and corners
+      return [1, 2, 4, 8, 3, 6, 15];
+    case 107: // fence gate: direction × open
+      return range(0, 7);
+    case 53: // stairs: direction, upside down, post
+      return range(0, 11);
     case 138: // lamp: attachment side
     case 230: // detector: front side
       return range(0, 5);
@@ -42,8 +82,8 @@ export function variants(d: BlockDef): number[] {
     case 158:
     case 172:
       return range(0, 3);
-    case 159: // particle source, MEU container, crusher, transmitter, factory parts, draw table, concrete mixer
-      return range(0, 12);
+    case 159: // particle source, MEU container, crusher, transmitter, factory parts, draw table, concrete mixer, barrels
+      return range(0, 18);
     case 61: // furnace: front by meta; 8+ — electric furnace
       return [0, 2, 3, 4, 5, 8, 10, 11, 12, 13];
     case 62:
@@ -52,8 +92,39 @@ export function variants(d: BlockDef): number[] {
       return [0, 1];
     case 212: // transport pipe colours
       return [0, 1, 2, 3, 4];
-    case 209:
-      return [0];
+    case 209: // transport node types
+      return range(0, 10);
+    case 54: // chest, 221 cupboard, 227 safe, 194 brewing stand: facing
+    case 221:
+    case 227:
+    case 194:
+    case 23:
+      return [2, 3, 4, 5];
+    case 180: // collector: front side (meta & 3)
+      return [0, 1, 2, 3];
+    case 251: // code lock: wall (meta & 3), open (4)
+      return [0, 1, 2, 3, 4, 5, 6, 7];
+    case 70: // pressure plates: released, pressed
+    case 72:
+      return [0, 1];
+    case 77: // button: walls, ceiling, pressed
+      return [1, 2, 3, 4, 6, 9];
+    case 96: // trapdoors: closed bottom, closed top, open on each side, open top
+    case 114:
+      return [0, 8, 4, 5, 6, 7, 12];
+    case 66: // rail: straight, ascending, curves
+      return range(0, 9);
+    case 27: // powered rail: off and on
+    case 28:
+      return [0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13];
+    case 198: // tripwire hook: walls, attached, triggered
+      return [0, 1, 2, 3, 4, 5, 6, 7, 12, 13];
+    case 199: // tripwire thread: plain, suspended, attached
+      return [0, 2, 4, 6];
+    case 64: // doors: lower halves — closed and open on each side
+    case 71:
+    case 155:
+      return range(0, 7);
     case 137:
       return [0, 1];
     default:
@@ -72,13 +143,19 @@ export interface Scene {
 export function buildTestScene(): Scene {
   const defs = [...BLOCKS.values()].sort((a, b) => a.id - b.id);
   const catalogRows = defs.length + 1; // + unknown ids
-  const demoRows = 8;
-  const width = 2 + 2 * 12;
+  // The catalog is split into panels side by side and the demos get a panel of their own, so the scene is close to
+  // a square instead of one long strip.
+  const PANEL = 2 + 2 * 12;
+  const catalogPanels = 2;
+  const rowsPerPanel = Math.ceil(catalogRows / catalogPanels);
+  const width = PANEL * (catalogPanels + 1);
   const height = 5; // the bottom layer is a temporary floor, cut off at the end
-  const length = 1 + 2 * (catalogRows + demoRows);
+  const length = 1 + 2 * rowsPerPanel; // the demos (about 30 blocks long) fit in the last panel
   const blocks = new Uint8Array(width * height * length);
   const data = new Uint8Array(width * height * length);
-  const set = (x: number, y: number, z: number, id: number, meta = 0) => {
+  let panelX = 0; // x of the current panel
+  const set = (px: number, y: number, z: number, id: number, meta = 0) => {
+    const x = px + panelX;
     if (x < 0 || y < 0 || z < 0 || x >= width || y >= height || z >= length)
       throw new Error(`out of scene: ${x},${y},${z}`);
     const i = (y * length + z) * width + x;
@@ -86,18 +163,22 @@ export function buildTestScene(): Scene {
     data[i] = meta;
   };
 
-  // Catalog: one row per block, variants along +X (wrapping onto y=2 if more than 12).
-  let z = 1;
-  for (const d of defs) {
+  // Catalog: one row per block, variants along +X (wrapping onto y=2 if more than 12); rows fill a panel, then the
+  // next one.
+  const place = (row: number) => {
+    panelX = PANEL * Math.floor(row / rowsPerPanel);
+    return 1 + 2 * (row % rowsPerPanel);
+  };
+  defs.forEach((d, row) => {
+    const z0 = place(row);
     variants(d).forEach((meta, i) => {
-      const x = 1 + 2 * (i % 12);
-      const y = 1 + 2 * Math.floor(i / 12);
-      set(x, y, z, d.id, meta);
+      set(1 + 2 * (i % 12), 1 + 2 * Math.floor(i / 12), z0, d.id, meta);
     });
-    z += 2;
-  }
-  UNKNOWN_IDS.forEach((id, i) => set(1 + 2 * i, 1, z, id));
-  z += 2;
+  });
+  const unknownZ = place(defs.length);
+  UNKNOWN_IDS.forEach((id, i) => set(1 + 2 * i, 1, unknownZ, id));
+  panelX = PANEL * catalogPanels;
+  let z = 1;
 
   // Demo 1: redstone line — torch, wire, repeater, wire, climbing onto a block, lever.
   set(1, 1, z, 76, 5);
@@ -176,6 +257,68 @@ export function buildTestScene(): Scene {
   for (let x = 11; x <= 13; x++) set(x, 1, z, 212, 4);
   for (let x = 15; x <= 17; x++) set(x, 1, z, 212, 2);
   set(1, 1, z + 1, 212, 1); // red next to black: no connection
+  // Demo 7: node types on a pipe line, each between two pipes; types 0/2 attach to a chest, 5/10 use an air side.
+  z += 3;
+  for (let t = 0; t <= 10; t++) {
+    set(1 + 2 * t, 1, z, 209, t);
+    set(2 * t, 1, z, 212, 0);
+    set(2 + 2 * t, 1, z, 212, 0);
+  }
+  set(1, 2, z, 54, 3); // chest above node 0
+  set(5, 1, z + 1, 54, 3); // chest next to node 2
+  // Demo 9: rails (straight, ascending, a curve), a tripwire between two hooks, doors (lower and upper halves).
+  z += 3;
+  for (let x = 1; x <= 4; x++) set(x, 1, z, 66, 0);
+  set(5, 1, z, 66, 2);
+  set(6, 1, z, 66, 6);
+  set(7, 1, z, 27, 8);
+  set(8, 1, z, 28, 0);
+  set(0, 1, z + 2, 1);
+  set(6, 1, z + 2, 1);
+  set(1, 1, z + 2, 198, 3 | 4);
+  for (let x = 2; x <= 4; x++) set(x, 1, z + 2, 199, 4);
+  set(5, 1, z + 2, 198, 1 | 4);
+  for (const [i, m] of [0, 1, 2, 3, 4, 5, 6, 7].entries()) {
+    set(9 + 2 * (i % 8), 1, z, 64, m);
+    set(9 + 2 * (i % 8), 2, z, 64, 8 | (m & 3));
+  }
+  // Demo 8: double chest (both axes), a tall cupboard and a single one.
+  z += 3;
+  set(1, 1, z, 54, 3);
+  set(2, 1, z, 54, 3);
+  set(4, 1, z, 54, 5);
+  set(4, 1, z + 1, 54, 5);
+  set(6, 1, z, 221, 3);
+  set(6, 2, z, 221, 3);
+  set(8, 1, z, 221, 2);
+  // Demo 10: stairs — a straight run up, an inner and an outer corner (neighbouring stairs join), upside down.
+  z += 3;
+  for (let i = 0; i < 3; i++) set(1 + i, 1 + i, z, 53, 0);
+  set(1, 1, z + 2, 53, 0);
+  set(2, 1, z + 2, 53, 0);
+  set(2, 1, z + 3, 53, 2);
+  set(5, 1, z + 2, 53, 0);
+  set(6, 1, z + 2, 53, 3);
+  set(6, 1, z + 3, 53, 3);
+  set(9, 1, z + 2, 53, 4);
+  set(10, 1, z + 2, 53, 4 | 3);
+  set(12, 1, z + 2, 44);
+  // Two-block plants: a lower and an upper half, each kind.
+  for (let k = 0; k < 3; k++) {
+    set(14 + 2 * k, 1, z + 2, 140, 2 * k);
+    set(14 + 2 * k, 2, z + 2, 140, 2 * k + 1);
+  }
+  set(20, 1, z + 2, 38, 0);
+  // Panes joining into a corner, a fire on top of a log, a cocoa pod on a log, a dragon egg.
+  set(22, 1, z + 2, 102);
+  set(23, 1, z + 2, 102);
+  set(23, 1, z + 3, 102);
+  set(23, 1, z + 4, 102);
+  set(16, 1, z + 4, 17);
+  set(16, 2, z + 4, 51);
+  set(18, 1, z + 4, 17);
+  set(19, 1, z + 4, 197, 3);
+  set(20, 1, z + 4, 215);
 
   // Drop the bottom layer: the viewer draws its own floor grid.
   const layer = width * length;

@@ -1,5 +1,5 @@
 import i18next from 'i18next';
-import { ATLAS_SIZE } from '@/render/atlas';
+import { ATLAS_HD_SIZE, ATLAS_SIZE } from '@/render/atlas';
 
 export interface TexturePackMeta {
   id: string;
@@ -25,14 +25,13 @@ const memoryStore = new Map<string, StoredPack>();
 export const BUILTIN_HD_PACK = {
   id: 'builtin:hd',
   url: `${import.meta.env.BASE_URL}assets/terrain-hd.png`,
-  size: 2048,
+  size: ATLAS_HD_SIZE,
 } as const;
 
-/** Largest accepted terrain.png side: 2048 is 64-px tiles; larger atlases risk the GPU texture limit and a huge getImageData. */
-export const MAX_TERRAIN_SIZE = 2048;
-
+/** A terrain.png is either the standard 512×512 or the HD 2048×2048: nothing in between (the HD model textures and
+ * the animated tiles are made for these two). */
 export function isValidTerrainSize(width: number, height: number): boolean {
-  return width === height && width >= ATLAS_SIZE && width <= MAX_TERRAIN_SIZE && width % 32 === 0;
+  return width === height && (width === ATLAS_SIZE || width === ATLAS_HD_SIZE);
 }
 
 function openDb(): Promise<IDBDatabase | null> {
@@ -99,7 +98,15 @@ export async function listTexturePacks(): Promise<TexturePackMeta[]> {
       const req = tx.objectStore(STORE_NAME).getAll();
       req.onsuccess = () => {
         const rows = (req.result as StoredPack[]) ?? [];
-        resolve(rows.map(toMeta).sort((a, b) => a.addedAt - b.addedAt));
+        // Packs saved before only two sizes were accepted (e.g. 1024×1024) are dropped.
+        const store = db.transaction(STORE_NAME, 'readwrite').objectStore(STORE_NAME);
+        for (const r of rows) if (!isValidTerrainSize(r.width, r.height)) store.delete(r.id);
+        resolve(
+          rows
+            .filter((r) => isValidTerrainSize(r.width, r.height))
+            .map(toMeta)
+            .sort((a, b) => a.addedAt - b.addedAt),
+        );
       };
       req.onerror = () => resolve([]);
     });

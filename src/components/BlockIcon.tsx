@@ -7,6 +7,8 @@ import { cn } from '@/lib/utils';
 
 const BASE = import.meta.env.BASE_URL;
 export const TerrainUrlContext = createContext<string | null>(null);
+/** The terrain atlas is the HD one: model icons use the HD model textures. */
+export const TerrainHdContext = createContext(false);
 const FX_INDEX = new Map<number, number>(FX_SLOTS.map((s, i) => [s, i]));
 
 /** Face shown as the icon: the front, like an item in the game; the top only where the top is the face. */
@@ -38,20 +40,21 @@ export function BlockIcon({
   className?: string;
 }) {
   const terrainUrl = useContext(TerrainUrlContext);
+  const hd = useContext(TerrainHdContext);
   const d = blockDef(id);
   const modelName = d?.model?.(meta);
-  const [loaded, setLoaded] = useState<{ name: string; src: string | null } | null>(null);
+  const [loaded, setLoaded] = useState<{ name: string; hd: boolean; src: string | null } | null>(null);
 
   useEffect(() => {
-    if (!modelName || peekModelIcon(modelName) !== undefined) return;
+    if (!modelName || peekModelIcon(modelName, hd) !== undefined) return;
     let cancelled = false;
-    void getModelIcon(modelName).then((src) => {
-      if (!cancelled) setLoaded({ name: modelName, src });
+    void getModelIcon(modelName, hd).then((src) => {
+      if (!cancelled) setLoaded({ name: modelName, hd, src });
     });
     return () => {
       cancelled = true;
     };
-  }, [modelName]);
+  }, [modelName, hd]);
 
   if (!d) {
     return (
@@ -67,8 +70,8 @@ export function BlockIcon({
     );
   }
   if (modelName) {
-    const cached = peekModelIcon(modelName);
-    const src = cached !== undefined ? cached : loaded?.name === modelName ? loaded.src : null;
+    const cached = peekModelIcon(modelName, hd);
+    const src = cached !== undefined ? cached : loaded?.name === modelName && loaded.hd === hd ? loaded.src : null;
     if (src) {
       return (
         <img

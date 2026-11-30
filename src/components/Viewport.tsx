@@ -9,6 +9,7 @@ import { BlockIcon } from './BlockIcon';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import type { Object3D } from 'three';
+import type { MeasureBox } from '../plugins';
 
 export interface ViewportHandle {
   fit(): void;
@@ -49,6 +50,10 @@ interface Props {
   onError: (msg: string) => void;
   /** Plugin actions for the selected block. */
   blockActions?: (block: BlockAt) => CardAction[];
+  /** Plugin content for the block card (see src/plugins `slots.blockInfo`); empty — none. */
+  infoSlots?: (block: BlockAt) => ReactNode[];
+  /** Plugin content for the measurement card (`slots.measure`). */
+  measureSlots?: (box: MeasureBox) => ReactNode[];
   /** Camera from the link: applied once, to the first schematic shown. */
   initialPose?: CameraPose;
   /** The camera moved (null — back at the default framing). Called often: debounce on the other side. */
@@ -86,6 +91,8 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
     onExploreLock,
     onError,
     blockActions,
+    infoSlots,
+    measureSlots,
     initialPose,
     onPose,
   },
@@ -295,12 +302,31 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
         onContextMenu={(e) => e.preventDefault()}
       />
       {schematic && hoverTips && hover && !explore && <HoverCard block={hover} style={hoverStyle(hover)} />}
-      {schematic && measure && <MeasureCard a={measure.a} b={measure.b} schematic={schematic} onClose={clearAll} />}
+      {schematic && measure && (
+        <MeasureCard
+          a={measure.a}
+          b={measure.b}
+          schematic={schematic}
+          onClose={clearAll}
+          below={explore && locked}
+          extra={
+            measureSlots?.({
+              x0: Math.min(measure.a.x, measure.b.x),
+              y0: Math.min(measure.a.y, measure.b.y),
+              z0: Math.min(measure.a.z, measure.b.z),
+              x1: Math.max(measure.a.x, measure.b.x),
+              y1: Math.max(measure.a.y, measure.b.y),
+              z1: Math.max(measure.a.z, measure.b.z),
+            }) ?? []
+          }
+        />
+      )}
       {schematic && selected && (
         <div className="absolute top-3 right-3 z-10 w-72">
           <InfoCard
             block={selected}
             actions={blockActions?.(selected) ?? []}
+            extra={infoSlots?.(selected) ?? []}
             onClose={() => {
               setSelected(null);
               v?.setSelected(null);
@@ -393,7 +419,22 @@ function ExploreHint({ flying }: { flying: boolean }) {
   );
 }
 
-function MeasureCard({ a, b, schematic, onClose }: { a: Cell; b: Cell; schematic: Schematic; onClose: () => void }) {
+/** `below`: the explore status line sits in the top-left corner, so the card goes under it. */
+function MeasureCard({
+  a,
+  b,
+  schematic,
+  onClose,
+  below,
+  extra,
+}: {
+  a: Cell;
+  b: Cell;
+  schematic: Schematic;
+  onClose: () => void;
+  below: boolean;
+  extra: ReactNode[];
+}) {
   const { t, i18n } = useTranslation();
   const x0 = Math.min(a.x, b.x),
     x1 = Math.max(a.x, b.x);
@@ -410,7 +451,9 @@ function MeasureCard({ a, b, schematic, onClose }: { a: Cell; b: Cell; schematic
       for (let x = x0; x <= x1; x++) if (schematic.blocks[blockIndex(schematic, x, y, z)] !== 0) inside++;
   const fmt = new Intl.NumberFormat(i18n.language);
   return (
-    <div className="absolute top-3 left-3 z-10 w-56 border bg-card/95 text-sm shadow-lg backdrop-blur">
+    <div
+      className={`absolute left-3 z-10 w-56 border bg-card/95 text-sm shadow-lg backdrop-blur ${below ? 'top-12' : 'top-3'}`}
+    >
       <div className="flex items-start justify-between gap-2 border-b px-3 py-2.5">
         <div>
           <div className="font-semibold">
@@ -441,6 +484,7 @@ function MeasureCard({ a, b, schematic, onClose }: { a: Cell; b: Cell; schematic
         <div className="mt-0.5 text-xs">
           {x0} {y0} {z0} → {x1} {y1} {z1}
         </div>
+        {extra.length > 0 && <div className="mt-2 space-y-2 border-t pt-2 empty:hidden">{extra}</div>}
       </div>
     </div>
   );
@@ -473,7 +517,17 @@ function HoverCard({ block, style }: { block: BlockAt; style?: React.CSSProperti
   );
 }
 
-function InfoCard({ block, actions, onClose }: { block: BlockAt; actions: CardAction[]; onClose: () => void }) {
+function InfoCard({
+  block,
+  actions,
+  extra,
+  onClose,
+}: {
+  block: BlockAt;
+  actions: CardAction[];
+  extra: ReactNode[];
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const desc = blockDescription(block.id, block.meta);
   return (
@@ -511,6 +565,7 @@ function InfoCard({ block, actions, onClose }: { block: BlockAt; actions: CardAc
           ))}
         </div>
       )}
+      {extra.length > 0 && <div className="mt-3 space-y-2 border-t pt-2 empty:hidden">{extra}</div>}
     </div>
   );
 }

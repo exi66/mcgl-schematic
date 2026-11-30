@@ -1,4 +1,5 @@
 import { Eye, EyeOff, X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
@@ -16,11 +17,14 @@ export function SlicePanel({
   size,
   onChange,
   onClose,
+  extra = [],
 }: {
   slice: SliceState;
   size: { x: number; y: number; z: number };
   onChange: (s: SliceState) => void;
   onClose: () => void;
+  /** Plugin content (`slots.slice`), below the buttons. */
+  extra?: ReactNode[];
 }) {
   const { t } = useTranslation();
   const count = size[slice.axis];
@@ -91,6 +95,7 @@ export function SlicePanel({
           <X />
         </Button>
       </Tip>
+      {extra.length > 0 && <div className="space-y-2 border-t pt-2 empty:hidden">{extra}</div>}
     </div>
   );
 }

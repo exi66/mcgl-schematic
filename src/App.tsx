@@ -4,16 +4,17 @@ import { Trans, useTranslation } from 'react-i18next';
 import { loadFromFile, loadFromUrl } from './app/load';
 import { appRoot, readUrlState, viewLink } from './app/url';
 import type { CameraPose, DisplayState, NavMode, SliceState, ViewState } from './render/viewer';
+import { ATLAS_HD_SIZE } from './render/atlas';
 import type { Schematic } from './schematic/schematic';
 import { BlockList, blockStats } from './components/BlockList';
-import { TerrainUrlContext } from './components/BlockIcon';
+import { TerrainHdContext, TerrainUrlContext } from './components/BlockIcon';
 import { HotkeysDialog } from './components/HotkeysDialog';
 import { SlicePanel } from './components/SlicePanel';
 import { Toolbar } from './components/Toolbar';
 import { ExportMenu } from './components/ExportMenu';
 import { OpenDialog } from './components/OpenDialog';
 import { Viewport, type CardAction, type ViewportHandle } from './components/Viewport';
-import { PLUGINS, type BlockRef, type Plugin, type PluginHost } from './plugins';
+import { PLUGINS, type BlockRef, type MeasureBox, type Plugin, type PluginHost, type PluginSlots } from './plugins';
 import { blockIndex } from './schematic/schematic';
 import { Tip } from './components/Tip';
 import { cn } from '@/lib/utils';
@@ -339,6 +340,22 @@ export default function App() {
     [makeHost],
   );
 
+  /** What the plugins put into a window's slot, one node per plugin that has the slot. */
+  const slotNodes = useCallback(
+    <K extends keyof PluginSlots>(
+      slot: K,
+      props: Omit<React.ComponentProps<NonNullable<PluginSlots[K]>>, 'host'>,
+    ): React.ReactNode[] =>
+      PLUGINS.flatMap((plugin) => {
+        const Slot = plugin.slots?.[slot] as React.ComponentType<Record<string, unknown>> | undefined;
+        const host = makeHost(plugin);
+        return Slot && host ? [<Slot key={`${plugin.id}:${slot}`} host={host} {...props} />] : [];
+      }),
+    [makeHost],
+  );
+  const infoSlots = useCallback((block: BlockRef) => slotNodes('blockInfo', { block }), [slotNodes]);
+  const measureSlots = useCallback((box: MeasureBox) => slotNodes('measure', { box }), [slotNodes]);
+
   const closePlugin = useCallback(() => {
     if (pluginRun) viewportRef.current?.setOverlay(pluginRun.plugin.id, null);
     setPluginRun(null);
@@ -349,241 +366,254 @@ export default function App() {
     setPluginRun(null);
   }, [schematic]);
 
+  const terrainHd =
+    activePackId === BUILTIN_HD_PACK.id || texturePacks.find((p) => p.id === activePackId)?.width === ATLAS_HD_SIZE;
   const fmt = new Intl.NumberFormat(i18n.language);
+  const listSlots = slotNodes('blockList', { blocks: stats });
 
   return (
     <TerrainUrlContext.Provider value={terrainUrl ?? null}>
-      <TooltipProvider delay={300}>
-        <div
-          className="flex h-full flex-col"
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={(e) => {
-            if (e.currentTarget === e.target) setDragging(false);
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragging(false);
-            const f = e.dataTransfer.files[0];
-            if (f) void openFile(f);
-          }}
-        >
-          {!fullscreen && !embed && (
-            <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-card px-3 py-2">
-              <div className="flex min-w-0 items-center gap-2">
-                {schematic && (
-                  <Tip content={`${sidebar ? t('app.hideList') : t('app.showList')} (M)`}>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => setSidebar((v) => !v)}
-                      aria-label={t('app.blockList')}
-                    >
-                      {sidebar ? <PanelLeftClose /> : <PanelLeftOpen />}
-                    </Button>
-                  </Tip>
-                )}
-                <CubeLogo />
-                <h1
-                  className="truncate text-base font-semibold tracking-tight"
-                  title={schematic && source ? (source.url ?? source.name) : undefined}
-                >
-                  {pageTitle}
-                </h1>
-              </div>
-              <div className="ml-auto flex items-center gap-2">
-                <Button variant="outline" size="sm" onClick={() => setOpenDialog(true)} disabled={loading}>
-                  <FolderOpen /> {t('app.open')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setDark((d) => !d)}
-                  title={dark ? t('theme.light') : t('theme.dark')}
-                  aria-label={t('theme.toggle')}
-                >
-                  {dark ? <Sun /> : <Moon />}
-                </Button>
-              </div>
-            </header>
-          )}
-
-          {error && (
-            <div
-              role="alert"
-              className="flex items-start gap-3 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm whitespace-pre-line text-destructive"
-            >
-              <span className="flex-1">{error}</span>
-              <Button variant="link" size="xs" className="h-auto p-0 text-destructive" onClick={() => setError(null)}>
-                {t('app.closeError')}
-              </Button>
-            </div>
-          )}
-
-          <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
-            {schematic && sidebar && !fullscreen && (
-              <aside className="flex max-h-[38vh] w-full shrink-0 flex-col overflow-hidden border-t bg-sidebar md:max-h-none md:w-80 md:border-t-0 md:border-r">
-                <div className="flex items-center gap-3 px-3 pt-3 pb-1">
-                  <h2 className="flex-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                    {t('app.blocks')}
-                  </h2>
-                  <ExportMenu list={materials} />
-                  {(hidden.size > 0 || highlight !== null) && (
-                    <Button
-                      variant="link"
-                      size="xs"
-                      className="-my-1 px-0"
-                      onClick={() => {
-                        setHidden(new Set());
-                        setHighlight(null);
-                      }}
-                    >
-                      {t('app.showAll')}
-                    </Button>
+      <TerrainHdContext.Provider value={terrainHd}>
+        <TooltipProvider delay={300}>
+          <div
+            className="flex h-full flex-col"
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={(e) => {
+              if (e.currentTarget === e.target) setDragging(false);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              const f = e.dataTransfer.files[0];
+              if (f) void openFile(f);
+            }}
+          >
+            {!fullscreen && !embed && (
+              <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-card px-3 py-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  {schematic && (
+                    <Tip content={`${sidebar ? t('app.hideList') : t('app.showList')} (M)`}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setSidebar((v) => !v)}
+                        aria-label={t('app.blockList')}
+                      >
+                        {sidebar ? <PanelLeftClose /> : <PanelLeftOpen />}
+                      </Button>
+                    </Tip>
                   )}
+                  <CubeLogo />
+                  <h1
+                    className="truncate text-base font-semibold tracking-tight"
+                    title={schematic && source ? (source.url ?? source.name) : undefined}
+                  >
+                    {pageTitle}
+                  </h1>
                 </div>
-                <ScrollArea className="min-h-0 flex-1">
-                  <div className="px-1.5 pb-3">
-                    <BlockList
-                      stats={stats}
-                      hidden={hidden}
-                      highlight={highlight}
-                      onToggleHidden={(id) =>
-                        setHidden((h) => {
-                          const n = new Set(h);
-                          if (n.has(id)) n.delete(id);
-                          else n.add(id);
-                          return n;
-                        })
-                      }
-                      onHighlight={setHighlight}
-                    />
-                  </div>
-                </ScrollArea>
-              </aside>
+                <div className="ml-auto flex items-center gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setOpenDialog(true)} disabled={loading}>
+                    <FolderOpen /> {t('app.open')}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setDark((d) => !d)}
+                    title={dark ? t('theme.light') : t('theme.dark')}
+                    aria-label={t('theme.toggle')}
+                  >
+                    {dark ? <Sun /> : <Moon />}
+                  </Button>
+                </div>
+              </header>
             )}
-            <main className="relative min-h-0 min-w-0 flex-1">
-              <Viewport
-                ref={viewportRef}
-                schematic={schematic}
-                view={view}
-                display={display}
-                navMode={navMode}
-                measureMode={measureMode}
-                showFps={showFps}
-                terrainUrl={terrainUrl}
-                hoverTips={hoverTips}
-                onMeasureDone={() => setMeasureMode(false)}
-                onExploreLock={setExploreLocked}
-                onError={onError}
-                blockActions={blockActions}
-                initialPose={initial.camera}
-                onPose={onPose}
-              />
-              {schematic && (
-                <>
-                  <div className="pointer-events-none absolute bottom-3 left-3 z-10 border bg-card/90 px-2.5 py-1.5 text-xs leading-5 tabular-nums shadow-sm backdrop-blur">
-                    <div>
-                      {schematic.width} × {schematic.height} × {schematic.length}
-                    </div>
-                    <div>{t('app.blockCount', { count: nonAir, formatted: fmt.format(nonAir) })}</div>
-                    {slice.enabled && (
-                      <div className="text-primary">
-                        {t(slice.isolate ? 'app.sliceLayer' : 'app.sliceUpTo', {
-                          axis: slice.axis.toUpperCase(),
-                          layer: slice.value + 1,
-                          count: size[slice.axis],
-                        })}
-                      </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start gap-3 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm whitespace-pre-line text-destructive"
+              >
+                <span className="flex-1">{error}</span>
+                <Button variant="link" size="xs" className="h-auto p-0 text-destructive" onClick={() => setError(null)}>
+                  {t('app.closeError')}
+                </Button>
+              </div>
+            )}
+
+            <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
+              {schematic && sidebar && !fullscreen && (
+                <aside className="flex max-h-[38vh] w-full shrink-0 flex-col overflow-hidden border-t bg-sidebar md:max-h-none md:w-80 md:border-t-0 md:border-r">
+                  <div className="flex items-center gap-3 px-3 pt-3 pb-1">
+                    <h2 className="flex-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                      {t('app.blocks')}
+                    </h2>
+                    <ExportMenu list={materials} />
+                    {(hidden.size > 0 || highlight !== null) && (
+                      <Button
+                        variant="link"
+                        size="xs"
+                        className="-my-1 px-0"
+                        onClick={() => {
+                          setHidden(new Set());
+                          setHighlight(null);
+                        }}
+                      >
+                        {t('app.showAll')}
+                      </Button>
                     )}
                   </div>
-                  {navMode !== 'explore' && slice.enabled && (
-                    <div className="absolute top-1/2 right-3 z-10 -translate-y-1/2">
-                      <SlicePanel
-                        slice={slice}
-                        size={size}
-                        onChange={setSlice}
-                        onClose={() => setSlice((s) => ({ ...s, enabled: false }))}
+                  {listSlots.length > 0 && <div className="space-y-2 border-b px-3 py-2 empty:hidden">{listSlots}</div>}
+                  <ScrollArea className="min-h-0 flex-1">
+                    <div className="px-1.5 pb-3">
+                      <BlockList
+                        stats={stats}
+                        hidden={hidden}
+                        highlight={highlight}
+                        onToggleHidden={(id) =>
+                          setHidden((h) => {
+                            const n = new Set(h);
+                            if (n.has(id)) n.delete(id);
+                            else n.add(id);
+                            return n;
+                          })
+                        }
+                        onHighlight={setHighlight}
                       />
                     </div>
-                  )}
-                  <div
-                    className={cn(
-                      'pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2',
-                      exploreLocked && 'hidden',
+                  </ScrollArea>
+                </aside>
+              )}
+              <main className="relative min-h-0 min-w-0 flex-1">
+                <Viewport
+                  ref={viewportRef}
+                  schematic={schematic}
+                  view={view}
+                  display={display}
+                  navMode={navMode}
+                  measureMode={measureMode}
+                  showFps={showFps}
+                  terrainUrl={terrainUrl}
+                  hoverTips={hoverTips}
+                  onMeasureDone={() => setMeasureMode(false)}
+                  onExploreLock={setExploreLocked}
+                  onError={onError}
+                  blockActions={blockActions}
+                  infoSlots={infoSlots}
+                  measureSlots={measureSlots}
+                  initialPose={initial.camera}
+                  onPose={onPose}
+                />
+                {schematic && (
+                  <>
+                    <div className="pointer-events-none absolute bottom-3 left-3 z-10 border bg-card/90 px-2.5 py-1.5 text-xs leading-5 tabular-nums shadow-sm backdrop-blur">
+                      <div>
+                        {schematic.width} × {schematic.height} × {schematic.length}
+                      </div>
+                      <div>{t('app.blockCount', { count: nonAir, formatted: fmt.format(nonAir) })}</div>
+                      {slice.enabled && (
+                        <div className="text-primary">
+                          {t(slice.isolate ? 'app.sliceLayer' : 'app.sliceUpTo', {
+                            axis: slice.axis.toUpperCase(),
+                            layer: slice.value + 1,
+                            count: size[slice.axis],
+                          })}
+                        </div>
+                      )}
+                    </div>
+                    {navMode !== 'explore' && slice.enabled && (
+                      <div className="absolute top-1/2 right-3 z-10 -translate-y-1/2">
+                        <SlicePanel
+                          slice={slice}
+                          size={size}
+                          onChange={setSlice}
+                          onClose={() => setSlice((s) => ({ ...s, enabled: false }))}
+                          extra={slotNodes('slice', { slice })}
+                        />
+                      </div>
                     )}
-                  >
-                    <Toolbar
-                      navMode={navMode}
-                      onNavMode={setNavMode}
-                      slice={slice.enabled}
-                      onSlice={toggleSlice}
-                      measure={measureMode}
-                      onMeasure={() => setMeasureMode((m) => !m)}
-                      display={display}
-                      onDisplay={(d) => {
-                        setGrid(d.grid);
-                        setOrtho(d.ortho);
-                        setBackground(d.background);
-                        setAnimate(d.animate);
-                        setLabels(d.labels);
-                      }}
-                      onReset={() => viewportRef.current?.fit()}
-                      showFps={showFps}
-                      onShowFps={setShowFps}
-                      hoverTips={hoverTips}
-                      onHoverTips={setHoverTips}
-                      onHelp={() => setHelp(true)}
-                      fullscreen={fullscreen}
-                      onFullscreen={toggleFullscreen}
-                      texturePacks={texturePacks}
-                      activePackId={activePackId}
-                      onSelectPack={setActivePackId}
-                      onUploadPack={(f) => void handleUploadPack(f)}
-                      onDeletePack={(id) => void handleDeletePack(id)}
+                    <div
+                      className={cn(
+                        'pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2',
+                        exploreLocked && 'hidden',
+                      )}
+                    >
+                      <Toolbar
+                        navMode={navMode}
+                        onNavMode={setNavMode}
+                        slice={slice.enabled}
+                        onSlice={toggleSlice}
+                        measure={measureMode}
+                        onMeasure={() => setMeasureMode((m) => !m)}
+                        display={display}
+                        onDisplay={(d) => {
+                          setGrid(d.grid);
+                          setOrtho(d.ortho);
+                          setBackground(d.background);
+                          setAnimate(d.animate);
+                          setLabels(d.labels);
+                        }}
+                        onReset={() => viewportRef.current?.fit()}
+                        showFps={showFps}
+                        onShowFps={setShowFps}
+                        hoverTips={hoverTips}
+                        onHoverTips={setHoverTips}
+                        onHelp={() => setHelp(true)}
+                        fullscreen={fullscreen}
+                        onFullscreen={toggleFullscreen}
+                        texturePacks={texturePacks}
+                        activePackId={activePackId}
+                        onSelectPack={setActivePackId}
+                        onUploadPack={(f) => void handleUploadPack(f)}
+                        onDeletePack={(id) => void handleDeletePack(id)}
+                      />
+                    </div>
+                  </>
+                )}
+                {pluginRun && pluginRun.plugin.Panel && makeHost(pluginRun.plugin) && (
+                  <div className="absolute top-3 left-3 z-20 w-80">
+                    <pluginRun.plugin.Panel
+                      host={makeHost(pluginRun.plugin)!}
+                      block={pluginRun.block}
+                      action={pluginRun.action}
+                      onClose={closePlugin}
                     />
                   </div>
-                </>
-              )}
-              {pluginRun && pluginRun.plugin.Panel && makeHost(pluginRun.plugin) && (
-                <div className="absolute top-3 left-3 z-20 w-80">
-                  <pluginRun.plugin.Panel
-                    host={makeHost(pluginRun.plugin)!}
-                    block={pluginRun.block}
-                    action={pluginRun.action}
-                    onClose={closePlugin}
+                )}
+                {!schematic && (
+                  <Welcome
+                    loading={loading}
+                    onOpen={() => setOpenDialog(true)}
+                    onExample={() => void openUrl(EXAMPLE)}
                   />
-                </div>
-              )}
-              {!schematic && (
-                <Welcome loading={loading} onOpen={() => setOpenDialog(true)} onExample={() => void openUrl(EXAMPLE)} />
-              )}
-              {dragging && (
-                <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center border-2 border-dashed border-primary bg-primary/10 text-lg font-medium text-primary">
-                  {t('app.dropHere')}
-                </div>
-              )}
-              {loading && schematic && (
-                <div className="absolute top-3 left-1/2 z-30 -translate-x-1/2 bg-card px-3 py-1 text-sm shadow">
-                  {t('app.loading')}
-                </div>
-              )}
-            </main>
+                )}
+                {dragging && (
+                  <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center border-2 border-dashed border-primary bg-primary/10 text-lg font-medium text-primary">
+                    {t('app.dropHere')}
+                  </div>
+                )}
+                {loading && schematic && (
+                  <div className="absolute top-3 left-1/2 z-30 -translate-x-1/2 bg-card px-3 py-1 text-sm shadow">
+                    {t('app.loading')}
+                  </div>
+                )}
+              </main>
+            </div>
+            <HotkeysDialog open={help} onOpenChange={setHelp} />
+            <OpenDialog
+              open={openDialog}
+              onOpenChange={setOpenDialog}
+              onUrl={(u) => void openUrl(u)}
+              onFile={(f) => void openFile(f)}
+              onExample={() => void openUrl(EXAMPLE)}
+              onError={onError}
+              loading={loading}
+            />
           </div>
-          <HotkeysDialog open={help} onOpenChange={setHelp} />
-          <OpenDialog
-            open={openDialog}
-            onOpenChange={setOpenDialog}
-            onUrl={(u) => void openUrl(u)}
-            onFile={(f) => void openFile(f)}
-            onExample={() => void openUrl(EXAMPLE)}
-            onError={onError}
-            loading={loading}
-          />
-        </div>
-      </TooltipProvider>
+        </TooltipProvider>
+      </TerrainHdContext.Provider>
     </TerrainUrlContext.Provider>
   );
 }

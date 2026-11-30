@@ -1,7 +1,7 @@
 // Block models from public/assets/models/<name>/<name>.xml (the game's model format).
 // A model is a tree of boxes. Each node: position (blocks), orientation (quaternion), offset (box centre,
 // blocks), size (pixels), scale, and a UV unwrap of 6 faces on the model texture (texwidth × texheight).
-// Static pose only (animations are ignored).
+// Animations (<model>_<name>.xml, keyframes per node) are played by animatePositions; the viewer plays "run".
 
 import { GeoBuilder, type GeoArrays } from './geometry';
 
@@ -60,6 +60,8 @@ export interface ModelDef {
   noCullFace: boolean;
   alpha: boolean;
   nodes: ModelNode[];
+  /** Names of the animations the model declares (their keyframes are in <model>_<name>.xml). */
+  animations: string[];
 }
 
 const num = (s: string | undefined, d = 0) => (s === undefined ? d : Number.parseFloat(s));
@@ -209,7 +211,25 @@ export function parseModel(name: string, xml: string): ModelDef {
     noCullFace: flag('nocullface'),
     alpha: flag('alpha'),
     nodes: model.children.filter((c) => c.name.toLowerCase() === 'node').map((c) => parseNode(c, tw, th)),
+    animations: (model.children.find((c) => c.name === 'animations')?.children ?? [])
+      .filter((c) => c.name === 'animation' && c.attrs.name)
+      .map((c) => c.attrs.name),
   };
+}
+
+/**
+ * The model mirrored along X, as the client makes the right-hand door: position, offset and scale of every node get
+ * the X sign flipped (the orientations stay).
+ */
+export function mirrorModelX(def: ModelDef): ModelDef {
+  const flip = (n: ModelNode): ModelNode => ({
+    ...n,
+    position: [-n.position[0], n.position[1], n.position[2]],
+    offset: [-n.offset[0], n.offset[1], n.offset[2]],
+    scale: [-n.scale[0], n.scale[1], n.scale[2]],
+    children: n.children.map(flip),
+  });
+  return { ...def, nodes: def.nodes.map(flip) };
 }
 
 // ── Geometry ─────────────────────────────────────────────────────────────────
@@ -283,22 +303,43 @@ function swapCorners(f: FaceUv, a: boolean, b: boolean): FaceUv {
   return r;
 }
 
+type Quat = [number, number, number, number]; // w, x, y, z
+
+/** Animated change of one node (what the keyframes give at a moment); absent parts keep the node's own value. */
+interface NodePose {
+  position?: V3;
+  offset?: V3;
+  scale?: V3;
+  size?: V3;
+  /** Keyframe rotation, applied before the node's own orientation. */
+  rotation?: Quat;
+}
+
 /**
- * Model geometry in block space: origin at the bottom centre of the block, +Y up.
- * UVs are relative to the model texture (v grows downward).
+ * Visits the six quads of every node (depth first) with their UV and world-space corners. `pose` gives a node's
+ * animated change by id; the node's own values are the base it is added to (as the client does).
  */
-export function buildModelGeometry(def: ModelDef): GeoArrays {
-  const g = new GeoBuilder(0.25 / Math.max(def.texWidth, def.texHeight));
+function walkQuads(
+  def: ModelDef,
+  pose: ((id: number) => NodePose | undefined) | null,
+  emit: (uv: FaceUv, pts: V3[]) => void,
+): void {
   const walk = (node: ModelNode, parent: M4) => {
-    let m = translate(parent, node.position);
-    m = mul(m, quatMatrix(node.orientation));
-    const c = node.offset;
-    const hx = ((node.size[0] / 16) * Math.abs(node.scale[0])) / 2;
-    const hy = ((node.size[1] / 16) * Math.abs(node.scale[1])) / 2;
-    const hz = ((node.size[2] / 16) * Math.abs(node.scale[2])) / 2;
-    const nx = node.scale[0] < 0,
-      ny = node.scale[1] < 0,
-      nz = node.scale[2] < 0;
+    const p = pose?.(node.id);
+    const add = (a: V3, d?: V3): V3 => (d ? [a[0] + d[0], a[1] + d[1], a[2] + d[2]] : a);
+    const position = add(node.position, p?.position);
+    const c = add(node.offset, p?.offset);
+    const scale = add(node.scale, p?.scale);
+    const size = add(node.size, p?.size);
+    const orientation = p?.rotation ? quatMul(p.rotation, node.orientation) : node.orientation;
+    let m = translate(parent, position);
+    m = mul(m, quatMatrix(orientation));
+    const hx = ((size[0] / 16) * Math.abs(scale[0])) / 2;
+    const hy = ((size[1] / 16) * Math.abs(scale[1])) / 2;
+    const hz = ((size[2] / 16) * Math.abs(scale[2])) / 2;
+    const nx = scale[0] < 0,
+      ny = scale[1] < 0,
+      nz = scale[2] < 0;
     const F = node.faces;
     const quads: [FaceUv, V3[]][] = [
       // +Z
@@ -362,18 +403,235 @@ export function buildModelGeometry(def: ModelDef): GeoArrays {
         ],
       ],
     ];
-    for (const [uv, pts] of quads) {
-      const w = pts.map((p) => apply(m, [p[0] + c[0], p[1] + c[1], p[2] + c[2]]));
-      g.color(...shadeFor(w));
-      for (let i = 0; i < 4; i++) g.vertex(w[i][0], w[i][1], w[i][2], uv[i].u, uv[i].v);
-    }
+    for (const [uv, pts] of quads)
+      emit(
+        uv,
+        pts.map((q) => apply(m, [q[0] + c[0], q[1] + c[1], q[2] + c[2]])),
+      );
     if (node.children.length) {
       const cm = translate(m, c);
       for (const ch of node.children) walk(ch, cm);
     }
   };
   for (const n of def.nodes) walk(n, ident());
+}
+
+/**
+ * Model geometry in block space: origin at the bottom centre of the block, +Y up.
+ * UVs are relative to the model texture (v grows downward).
+ */
+export function buildModelGeometry(def: ModelDef): GeoArrays {
+  const g = new GeoBuilder(0.25 / Math.max(def.texWidth, def.texHeight));
+  walkQuads(def, null, (uv, w) => {
+    g.color(...shadeFor(w));
+    for (let i = 0; i < 4; i++) g.vertex(w[i][0], w[i][1], w[i][2], uv[i].u, uv[i].v);
+  });
   return g.build();
+}
+
+// ── Animation ────────────────────────────────────────────────────────────────
+
+type Keys<T> = [number, T][];
+
+interface NodeAnim {
+  positions: Keys<V3>;
+  offsets: Keys<V3>;
+  scales: Keys<V3>;
+  sizes: Keys<V3>;
+  orientations: Keys<Quat>;
+}
+
+export interface AnimDef {
+  name: string;
+  /** In ticks (the keyframe index unit). */
+  duration: number;
+  /** Stays on the last frame instead of looping. */
+  hold: boolean;
+  nodes: Map<number, NodeAnim>;
+}
+
+/** Game ticks per second (keyframe indexes are in ticks). */
+export const TICKS_PER_SECOND = 20;
+
+/** Parses <model>_<name>.xml: per node keyframes of position, orientation, offset, scale and size. */
+export function parseAnimation(xml: string): AnimDef {
+  const root = parseXml(xml).children.find((c) => c.name === 'animation');
+  if (!root) throw new Error('Анимация: нет элемента <animation>');
+  const nodes = new Map<number, NodeAnim>();
+  for (const el of root.children) {
+    if (el.name.toLowerCase() !== 'node') continue;
+    const group = (g: string, item: string): XmlEl[] =>
+      el.children.find((c) => c.name.toLowerCase() === g)?.children.filter((c) => c.name.toLowerCase() === item) ?? [];
+    const vecs = (g: string, item: string): Keys<V3> =>
+      group(g, item)
+        .map((k): [number, V3] => [num(k.attrs.index), [num(k.attrs.x), num(k.attrs.y), num(k.attrs.z)]])
+        .sort((a, b) => a[0] - b[0]);
+    nodes.set(Number.parseInt(el.attrs.id ?? '-1', 10), {
+      positions: vecs('positions', 'position'),
+      offsets: vecs('offsets', 'offset'),
+      scales: vecs('scales', 'scale'),
+      sizes: vecs('sizes', 'size'),
+      orientations: group('orientations', 'orientation')
+        .map((k): [number, Quat] => [
+          num(k.attrs.index),
+          quatNormalize([num(k.attrs.w, 1), num(k.attrs.x), num(k.attrs.y), num(k.attrs.z)]),
+        ])
+        .sort((a, b) => a[0] - b[0]),
+    });
+  }
+  return {
+    name: root.attrs.name ?? '',
+    duration: Number.parseInt(root.attrs.duration ?? '0', 10),
+    hold: Number.parseInt(root.attrs.holdlastframe ?? '0', 10) !== 0,
+    nodes,
+  };
+}
+
+function quatNormalize([w, x, y, z]: Quat): Quat {
+  const l = Math.hypot(w, x, y, z) || 1;
+  return [w / l, x / l, y / l, z / l];
+}
+
+/** The client's quaternion product `a *= b` (its own formula). */
+export function quatMul(a: Quat, b: Quat): Quat {
+  const [aw, ax, ay, az] = a;
+  const [bw, bx, by, bz] = b;
+  const v2 = (ax + aw) * (bx + bw);
+  const v3 = (az - ay) * (by - bz);
+  const v4 = (ax - aw) * (by + bz);
+  const v5 = (ay + az) * (bx - bw);
+  const v6 = (ax + az) * (bx + by);
+  const v7 = (ax - az) * (bx - by);
+  const v8 = (aw + ay) * (bw - bz);
+  const v9 = (aw - ay) * (bw + bz);
+  return [
+    v3 + (-v6 - v7 + v8 + v9) * 0.5,
+    v2 - (v6 + v7 + v8 + v9) * 0.5,
+    -v4 + (v6 - v7 + v8 - v9) * 0.5,
+    -v5 + (v6 - v7 - v8 + v9) * 0.5,
+  ];
+}
+
+/** The client's slerp between two unit quaternions (nearly equal ones are blended linearly). */
+export function quatSlerp(a: Quat, b: Quat, f: number): Quat {
+  const dot = a[1] * b[1] + a[2] * b[2] + a[3] * b[3] + a[0] * b[0];
+  let k1: number, k2: number;
+  if (1 - dot > 0.01) {
+    const ang = Math.acos(Math.abs(dot));
+    const inv = 1 / Math.sin(ang);
+    k1 = Math.sin(ang * (1 - f)) * inv;
+    k2 = Math.sin(ang * f) * inv;
+    if (dot < 0) k1 = -k1;
+  } else {
+    k1 = 1 - f;
+    k2 = f;
+  }
+  return quatNormalize([a[0] * k1 + b[0] * k2, a[1] * k1 + b[1] * k2, a[2] * k1 + b[2] * k2, a[3] * k1 + b[3] * k2]);
+}
+
+/**
+ * Keyframe value at tick `t` as the client picks it: between the surrounding keys; after the last one it runs on
+ * to the first (looping), or stays (hold). Null — no keys.
+ */
+function sample<T>(
+  keys: Keys<T>,
+  t: number,
+  duration: number,
+  hold: boolean,
+  mix: (a: T, b: T, f: number) => T,
+  quat = false,
+): T | null {
+  if (keys.length === 0 || duration <= 0) return null;
+  let prev = -1;
+  let next = -1;
+  for (let i = 0; i < keys.length; i++) {
+    if (keys[i][0] >= t) {
+      next = i;
+      break;
+    }
+    prev = i;
+  }
+  const first = keys[0];
+  const last = keys[keys.length - 1];
+  let ta: number, tb: number, va: T, vb: T;
+  if (prev >= 0 && next >= 0) {
+    [ta, va] = keys[prev];
+    [tb, vb] = keys[next];
+  } else if (prev >= 0) {
+    [ta, va] = keys[prev];
+    if (hold) {
+      tb = duration;
+      vb = va;
+    } else {
+      tb = first[0] + (quat && first[0] === ta ? 0 : duration);
+      vb = first[1];
+    }
+  } else if (t === 0 && !hold) {
+    [ta, va] = keys[next];
+    tb = ta;
+    vb = va;
+  } else if (quat && hold) {
+    ta = 0;
+    tb = first[0];
+    va = vb = first[1];
+  } else {
+    ta = last[0] - (quat && first[0] === last[0] ? 0 : duration);
+    va = last[1];
+    [tb, vb] = first;
+  }
+  return tb !== ta ? mix(va, vb, (t - ta) / (tb - ta)) : va;
+}
+
+const lerp3 = (a: V3, b: V3, f: number): V3 => [
+  a[0] + (b[0] - a[0]) * f,
+  a[1] + (b[1] - a[1]) * f,
+  a[2] + (b[2] - a[2]) * f,
+];
+
+/** What an animation changes in node `id` at tick `t` (already inside the duration). */
+function nodePose(anim: AnimDef, id: number, t: number): NodePose | undefined {
+  const n = anim.nodes.get(id);
+  if (!n) return undefined;
+  const d = anim.duration;
+  const h = anim.hold;
+  return {
+    position: sample(n.positions, t, d, h, lerp3) ?? undefined,
+    offset: sample(n.offsets, t, d, h, lerp3) ?? undefined,
+    scale: sample(n.scales, t, d, h, lerp3) ?? undefined,
+    size: sample(n.sizes, t, d, h, lerp3) ?? undefined,
+    rotation: sample(n.orientations, t, d, h, quatSlerp, true) ?? undefined,
+  };
+}
+
+/**
+ * Positions and colours of the model's vertices at time `seconds` of the animation, in the order of
+ * buildModelGeometry's vertices (the UVs and indices stay the same). The animation loops; with `hold` it stops.
+ */
+export function animatePositions(
+  def: ModelDef,
+  anim: AnimDef,
+  seconds: number,
+  positions: Float32Array,
+  colors: Float32Array,
+): void {
+  const ticks = seconds * TICKS_PER_SECOND;
+  const t = anim.duration > 0 ? (anim.hold ? Math.min(ticks, anim.duration) : ticks % anim.duration) : 0;
+  let v = 0;
+  walkQuads(
+    def,
+    (id) => nodePose(anim, id, t),
+    (_uv, w) => {
+      const [r, g, b] = shadeFor(w);
+      for (let i = 0; i < 4; i++, v++) {
+        positions[v * 3] = w[i][0];
+        positions[v * 3 + 1] = w[i][1];
+        positions[v * 3 + 2] = w[i][2];
+        colors[v * 3] = r;
+        colors[v * 3 + 1] = g;
+        colors[v * 3 + 2] = b;
+      }
+    },
+  );
 }
 
 /** Face shade from its normal, blending the game's per-axis shades. */

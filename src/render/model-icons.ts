@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildModelGeometry, parseModel } from './model';
+import { modelTextureUrl } from './model-textures';
 
 const BASE = import.meta.env.BASE_URL;
 const ICON_SIZE = 64;
@@ -44,7 +45,7 @@ function loadTexture(url: string): Promise<THREE.Texture> {
   });
 }
 
-async function renderModelIcon(name: string): Promise<string | null> {
+async function renderModelIcon(name: string, hd: boolean): Promise<string | null> {
   const renderer = getRenderer();
   if (!renderer) return null; // no WebGL: stays null for good (cached)
 
@@ -54,7 +55,7 @@ async function renderModelIcon(name: string): Promise<string | null> {
       if (!r.ok) throw new Error(`${r.status}`);
       return r.text();
     }),
-    loadTexture(`${BASE}assets/models/${name}/${short}.png`),
+    loadTexture(modelTextureUrl(BASE, name, hd)),
   ]);
 
   const def = parseModel(name, xml);
@@ -122,17 +123,21 @@ async function renderModelIcon(name: string): Promise<string | null> {
   return dataUrl;
 }
 
-export function peekModelIcon(name: string): string | null | undefined {
-  return cache.get(name);
+const iconKey = (name: string, hd: boolean) => (hd ? `${name}@hd` : name);
+
+export function peekModelIcon(name: string, hd: boolean): string | null | undefined {
+  return cache.get(iconKey(name, hd));
 }
 
-export function getModelIcon(name: string): Promise<string | null> {
-  if (cache.has(name)) return Promise.resolve(cache.get(name) ?? null);
-  let p = pending.get(name);
+/** The icon of a model; `hd` draws it with the HD texture (where the model has one). */
+export function getModelIcon(name: string, hd: boolean): Promise<string | null> {
+  const key = iconKey(name, hd);
+  if (cache.has(key)) return Promise.resolve(cache.get(key) ?? null);
+  let p = pending.get(key);
   if (!p) {
-    p = renderModelIcon(name)
+    p = renderModelIcon(name, hd)
       .then((url) => {
-        cache.set(name, url);
+        cache.set(key, url);
         return url;
       })
       .catch((e) => {
@@ -140,8 +145,8 @@ export function getModelIcon(name: string): Promise<string | null> {
         console.warn(`Model icon ${name} failed:`, e);
         return null;
       })
-      .finally(() => pending.delete(name));
-    pending.set(name, p);
+      .finally(() => pending.delete(key));
+    pending.set(key, p);
   }
   return p;
 }

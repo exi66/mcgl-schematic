@@ -135,6 +135,41 @@ class LavaFx implements TextureFx {
   }
 }
 
+/** Flames: heat rises through a 16×20 field, cooling and blurring; the bottom row is refuelled at random. */
+class FireFx implements TextureFx {
+  readonly size = 1;
+  pixels = new Uint8ClampedArray(N * N * 4);
+  private a = new Float32Array(N * 20);
+  private b = new Float32Array(N * 20);
+  constructor(readonly slot: number) {}
+  tick(): void {
+    const { a, b } = this;
+    const rows = 20;
+    for (let x = 0; x < N; x++)
+      for (let y = 0; y < rows; y++) {
+        let n = 18;
+        let s = a[x + ((y + 1) % rows) * N] * n;
+        for (let i = x - 1; i <= x + 1; i++)
+          for (let j = y; j <= y + 1; j++) {
+            if (i >= 0 && j >= 0 && i < N && j < rows) s += a[i + j * N];
+            n++;
+          }
+        b[x + y * N] = s / (n * 1.06);
+        if (y >= rows - 1) b[x + y * N] = Math.random() * Math.random() * Math.random() * 4 + Math.random() * 0.1 + 0.2;
+      }
+    this.a = b;
+    this.b = a;
+    for (let i = 0; i < 256; i++) {
+      const v = clamp01(this.a[i] * 1.8);
+      const p = this.pixels;
+      p[i * 4] = Math.trunc(v * 155 + 100);
+      p[i * 4 + 1] = Math.trunc(v * v * 255);
+      p[i * 4 + 2] = Math.trunc(v ** 10 * 255);
+      p[i * 4 + 3] = v < 0.5 ? 0 : 255;
+    }
+  }
+}
+
 /** java.util.Random (only what the portal needs). */
 class JavaRandom {
   private seed: bigint;
@@ -372,6 +407,8 @@ export function createEffects(atlas: AtlasPixels): TextureFx[] {
     new LavaFx(238, 2, true),
     new FieldCircleFx(502, field),
     new TitaniumFx(838, readTile(atlas, 838)),
+    new FireFx(31),
+    new FireFx(47),
   ];
 }
 

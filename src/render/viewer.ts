@@ -9,7 +9,17 @@ import type { Schematic } from '../schematic/schematic';
 import { ExploreControls } from './explore';
 import type { GeoArrays } from './geometry';
 import { meshRegion, type ModelInstance, type Voxels } from './mesher';
-import { buildModelGeometry, modelRotationDeg, parseModel } from './model';
+import {
+  animatePositions,
+  buildModelGeometry,
+  mirrorModelX,
+  modelRotationDeg,
+  parseAnimation,
+  parseModel,
+  type AnimDef,
+  type ModelDef,
+} from './model';
+import { HD_MODELS, isHdAtlas, modelFile, modelTextureUrl } from './model-textures';
 import { CANVAS_FONT, disposeObject, makeGrid, makeMeasureBox, type Cell } from './overlays';
 import { accentColor, accentHoverColor } from './theme-color';
 import { pickVoxel, type PickHit } from './pick';
@@ -65,7 +75,27 @@ const xyz = (v: THREE.Vector3): [number, number, number] => [v.x, v.y, v.z];
 const CHUNK = 32;
 const GHOST_OPACITY = 0.22;
 /** Blocks you can walk through in the explore mode. */
-const PASSABLE = new Set(['barrier', 'fluid', 'redstoneWire', 'electricWire', 'torch', 'lever', 'lamp', 'none']);
+const PASSABLE = new Set([
+  'barrier',
+  'fluid',
+  'redstoneWire',
+  'electricWire',
+  'torch',
+  'lever',
+  'lamp',
+  'rail',
+  'cross',
+  'ladder',
+  'vine',
+  'crops',
+  'lily',
+  'stem',
+  'fire',
+  'cocoa',
+  'tripwire',
+  'tripwireHook',
+  'none',
+]);
 
 function loadTexture(url: string): Promise<THREE.Texture> {
   return new Promise((resolve, reject) => {
@@ -89,6 +119,38 @@ function pixelTexture<T extends THREE.Texture>(t: T): T {
   return t;
 }
 
+/**
+ * The "run" animation of a model that declares one (<model>_run.xml): the machine working, played in a loop.
+ * Other animations (opening a chest or a node) need a player and are not played. Null when there is none.
+ */
+async function loadRunAnimation(
+  base: string,
+  name: string,
+  def: ModelDef,
+  geometry: THREE.BufferGeometry,
+): Promise<ModelAnimation | undefined> {
+  if (!def.animations.includes('run')) return undefined;
+  const short = name.split('/').pop();
+  try {
+    const r = await fetch(`${base}assets/models/${name}/${short}_run.xml`);
+    if (!r.ok) return undefined;
+    const anim = parseAnimation(await r.text());
+    const pos = geometry.getAttribute('position') as THREE.BufferAttribute;
+    const col = geometry.getAttribute('color') as THREE.BufferAttribute;
+    pos.setUsage(THREE.DynamicDrawUsage);
+    col.setUsage(THREE.DynamicDrawUsage);
+    return {
+      def,
+      anim,
+      restPositions: Float32Array.from(pos.array),
+      restColors: Float32Array.from(col.array),
+    };
+  } catch (e) {
+    console.warn(`Анимация модели ${name} не загрузилась:`, e);
+    return undefined;
+  }
+}
+
 function toGeometry(a: GeoArrays): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(a.positions, 3));
@@ -108,13 +170,23 @@ interface Materials {
   ghostUnknown: THREE.Material;
 }
 
+/** A model's looping "run" animation (the machine working) and the rest pose to go back to. */
+interface ModelAnimation {
+  def: ModelDef;
+  anim: AnimDef;
+  restPositions: Float32Array;
+  restColors: Float32Array;
+}
+
 interface LoadedModel {
+  animation?: ModelAnimation;
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
   ghost: THREE.Material;
 }
 
 interface LoadedAtlas {
+  hd: boolean;
   animator: AtlasAnimator;
   texture: THREE.CanvasTexture;
 }
@@ -152,6 +224,8 @@ export class Viewer {
   private selectedCell: Cell | null = null;
   private materials?: Materials;
   private models = new Map<string, LoadedModel>();
+  /** Animated models that have instances in the scene now. */
+  private animatedModels = new Set<LoadedModel>();
   private ready: Promise<void>;
   private schematic?: Schematic;
   private state?: ViewState;
@@ -308,8 +382,23 @@ export class Viewer {
     if (prev.dark !== d.dark || !this.grid) this.rebuildGrid();
     if (prev.dark !== d.dark && this.selectObj)
       (this.selectObj.material as THREE.LineBasicMaterial).color.copy(accentColor(d.dark));
+    if (prev.animate && !d.animate) this.restoreModels();
     this.applyGridVisibility();
     this.requestRender();
+  }
+
+  /** Machines stop: every animated model goes back to its rest pose. */
+  private restoreModels(): void {
+    for (const m of this.models.values()) {
+      const a = m.animation;
+      if (!a) continue;
+      const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const col = m.geometry.getAttribute('color') as THREE.BufferAttribute;
+      (pos.array as Float32Array).set(a.restPositions);
+      (col.array as Float32Array).set(a.restColors);
+      pos.needsUpdate = true;
+      col.needsUpdate = true;
+    }
   }
 
   private syncOrthoFromPersp(): void {
@@ -539,6 +628,8 @@ export class Viewer {
   private loadedTerrainUrl: string | null = null;
   /** Bumped by every setTerrainUrl: a slower, older atlas load must not overwrite a newer choice. */
   private terrainSeq = 0;
+  /** Whether the models carry their HD textures (the atlas is the HD one). */
+  private hdModels = false;
   /** Opened by the first setTerrainUrl, so the first atlas load already uses the saved texture pack. */
   private terrainGate!: Promise<void>;
   private openTerrainGate!: () => void;
@@ -551,6 +642,7 @@ export class Viewer {
     const target = this.terrainUrl ?? `${base}assets/terrain.png`;
     this.loadedTerrainUrl = target;
     const atlas = await this.loadAtlas(target);
+    this.hdModels = atlas.hd;
     this.adoptAtlas(atlas);
     const terrain = atlas.texture;
     const stub = pixelTexture(new THREE.CanvasTexture(makeStubAtlas()));
@@ -579,17 +671,22 @@ export class Viewer {
     await Promise.all(
       MODEL_NAMES.map(async (name) => {
         try {
+          // "door_wood@mirror" — the model of "door_wood" mirrored along X (the right-hand version).
+          const file = modelFile(name);
           const [xml, tex] = await Promise.all([
             // "factory/node-1" → models/factory/node-1/node-1.xml (as the client lays out its models).
-            fetch(`${base}assets/models/${name}/${name.split('/').pop()}.xml`).then((r) => {
+            fetch(`${base}assets/models/${file}/${file.split('/').pop()}.xml`).then((r) => {
               if (!r.ok) throw new Error(`${r.status}`);
               return r.text();
             }),
-            loadTexture(`${base}assets/models/${name}/${name.split('/').pop()}.png`),
+            loadTexture(modelTextureUrl(base, name, this.hdModels)),
           ]);
-          const def = parseModel(name, xml);
+          const def = name.endsWith('@mirror') ? mirrorModelX(parseModel(file, xml)) : parseModel(name, xml);
+          const geometry = toGeometry(buildModelGeometry(def));
+          const animation = await loadRunAnimation(base, name, def, geometry);
           this.models.set(name, {
-            geometry: toGeometry(buildModelGeometry(def)),
+            animation,
+            geometry,
             material: basic({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide }),
             ghost: basic({
               map: tex,
@@ -630,6 +727,7 @@ export class Viewer {
     const tex = atlas.texture;
     this.adoptAtlas(atlas);
     this.loadedTerrainUrl = target;
+    if (atlas.hd !== this.hdModels) await this.reloadModelTextures(atlas.hd, seq);
     for (const mat of [
       this.materials!.solid,
       this.materials!.cutout,
@@ -640,6 +738,33 @@ export class Viewer {
       mat.needsUpdate = true;
     }
     prev?.dispose();
+    this.requestRender();
+  }
+
+  /** Swaps the textures of the models that have an HD version (after the atlas switched between standard and HD). */
+  private async reloadModelTextures(hd: boolean, seq: number): Promise<void> {
+    const base = import.meta.env.BASE_URL;
+    await Promise.all(
+      [...this.models].map(async ([name, m]) => {
+        if (!HD_MODELS.has(modelFile(name))) return;
+        try {
+          const tex = await loadTexture(modelTextureUrl(base, name, hd));
+          if (this.disposed || seq !== this.terrainSeq) {
+            tex.dispose();
+            return;
+          }
+          const prev = (m.material as THREE.MeshBasicMaterial).map;
+          for (const mat of [m.material, m.ghost] as THREE.MeshBasicMaterial[]) {
+            mat.map = tex;
+            mat.needsUpdate = true;
+          }
+          prev?.dispose();
+        } catch (e) {
+          console.warn(`Текстура модели ${name} не загрузилась:`, e);
+        }
+      }),
+    );
+    if (!this.disposed && seq === this.terrainSeq) this.hdModels = hd;
     this.requestRender();
   }
 
@@ -662,7 +787,11 @@ export class Viewer {
     canvas.height = img.height;
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     ctx.drawImage(img, 0, 0);
-    return { animator: new AtlasAnimator(ctx), texture: pixelTexture(new THREE.CanvasTexture(canvas)) };
+    return {
+      hd: isHdAtlas(img.width),
+      animator: new AtlasAnimator(ctx),
+      texture: pixelTexture(new THREE.CanvasTexture(canvas)),
+    };
   }
 
   private startAnimation(): void {
@@ -672,6 +801,17 @@ export class Viewer {
       if (!this.display.animate || !this.schematic || document.hidden) return;
       if (this.animator?.step(t)) {
         this.atlasTexture!.needsUpdate = true;
+        this.requestRender();
+      }
+      if (this.animatedModels.size > 0) {
+        for (const m of this.animatedModels) {
+          const a = m.animation!;
+          const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute;
+          const col = m.geometry.getAttribute('color') as THREE.BufferAttribute;
+          animatePositions(a.def, a.anim, t / 1000, pos.array as Float32Array, col.array as Float32Array);
+          pos.needsUpdate = true;
+          col.needsUpdate = true;
+        }
         this.requestRender();
       }
     };
@@ -792,6 +932,7 @@ export class Viewer {
   }
 
   private clearContent(): void {
+    this.animatedModels.clear();
     for (const obj of [...this.content.children]) {
       this.content.remove(obj);
       if (obj instanceof THREE.InstancedMesh) obj.dispose();
@@ -859,11 +1000,16 @@ export class Viewer {
       arr.forEach((inst, i) => {
         // glTranslate(x + 0.5, y, z + 0.5) then glRotatef(angle, 0, 1, 0).
         rot.makeRotationY(THREE.MathUtils.degToRad(modelRotationDeg(inst.rotation)));
-        mtx.makeTranslation(inst.x + 0.5, inst.y, inst.z + 0.5).multiply(rot);
+        mtx.makeTranslation(inst.x + 0.5 + (inst.dx ?? 0), inst.y, inst.z + 0.5 + (inst.dz ?? 0)).multiply(rot);
         mesh.setMatrixAt(i, mtx);
       });
       mesh.renderOrder = ghost ? 4 : 1;
       mesh.computeBoundingSphere();
+      if (model.animation) {
+        // Parts move: the box computed from the rest pose may not hold.
+        mesh.frustumCulled = false;
+        this.animatedModels.add(model);
+      }
       this.content.add(mesh);
     }
   }

@@ -46,7 +46,8 @@ export function schematicFromNbt(root: NbtCompound): Schematic {
   const blocks = new Uint8Array(rawBlocks.buffer, rawBlocks.byteOffset, rawBlocks.length).slice();
   const data = new Uint8Array(total);
   if (rawData instanceof Int8Array && rawData.length === total) {
-    for (let i = 0; i < total; i++) data[i] = rawData[i] & 15;
+    // A whole byte, not the 4 bits of vanilla MCEdit: the game has metas above 15 (barrels 159:16–18).
+    for (let i = 0; i < total; i++) data[i] = rawData[i] & 255;
   } else {
     warnings.push(i18next.t('warnings.noData'));
   }

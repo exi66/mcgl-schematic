@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { canPickFile, pickSchematicFile } from '../app/pick-file';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog } from '@/components/ui/dialog';
+import { DialogFrame } from './DialogFrame';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
@@ -44,11 +45,7 @@ export function OpenDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 sm:max-w-[520px]">
-        <DialogHeader className="mb-5">
-          <DialogTitle>{t('open.title')}</DialogTitle>
-          <DialogDescription>{t('open.description')}</DialogDescription>
-        </DialogHeader>
+      <DialogFrame title={t('open.title')} description={t('open.description')} className="sm:max-w-130">
         <form
           className="flex flex-col gap-2"
           onSubmit={(e) => {
@@ -137,7 +134,7 @@ export function OpenDialog({
             {t('open.example')}
           </Button>
         </div>
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 }

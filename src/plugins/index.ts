@@ -1,4 +1,5 @@
-import type { Plugin } from './api';
+import { mapart } from './mapart';
+import { registerPlugin } from './registry';
 
 export type {
   BlockAction,
@@ -12,9 +13,14 @@ export type {
   PluginHost,
   PluginPanelProps,
   PluginSlots,
+  PluginWindowHost,
+  PluginWindowOptions,
+  PluginWindowProps,
   SliceInfo,
   SliceSlotProps,
 } from './api';
 
-/** Registered plugins. Add a plugin here (see api.ts for the contract and the planned BAK particle plugin). */
-export const PLUGINS: readonly Plugin[] = [];
+export { getPlugins, registerPlugin, usePlugins } from './registry';
+
+// Built-in plugins. Others can be added at any time with registerPlugin() (see api.ts for the contract).
+registerPlugin(mapart);

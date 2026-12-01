@@ -1,4 +1,4 @@
-import { Eye, EyeOff, X } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -6,6 +6,7 @@ import { Slider } from '@/components/ui/slider';
 import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { Axis, SliceState } from '../render/viewer';
+import { Frame } from './Frame';
 import { Tip } from './Tip';
 
 const AXES: Axis[] = ['x', 'y', 'z'];
@@ -30,7 +31,13 @@ export function SlicePanel({
   const count = size[slice.axis];
   const set = (value: number) => onChange({ ...slice, value: Math.max(0, Math.min(count - 1, value)) });
   return (
-    <div className="pointer-events-auto flex w-[96px] flex-col items-stretch gap-2 border bg-card/95 p-1.5 shadow-lg backdrop-blur">
+    <Frame
+      title={t('slice.title')}
+      onClose={onClose}
+      closeLabel={`${t('slice.close')} (L)`}
+      className="pointer-events-auto w-28"
+      bodyClassName="flex flex-col items-stretch gap-2 p-1.5"
+    >
       <ToggleGroup
         aria-label={t('slice.axis')}
         variant="outline"
@@ -56,7 +63,7 @@ export function SlicePanel({
         <div className="text-2xl leading-none font-semibold tabular-nums">{slice.value + 1}</div>
         <div className="mt-0.5 text-[11px] text-muted-foreground">{t('slice.of', { count })}</div>
       </div>
-      <div className="flex h-48 justify-center">
+      <div className="flex h-48 justify-center max-sm:h-28">
         <Slider
           orientation="vertical"
           min={0}
@@ -90,12 +97,7 @@ export function SlicePanel({
           {slice.isolate ? <EyeOff /> : <Eye />}
         </Toggle>
       </Tip>
-      <Tip content={`${t('slice.close')} (L)`}>
-        <Button variant="outline" className={small} aria-label={t('slice.close')} onClick={onClose}>
-          <X />
-        </Button>
-      </Tip>
       {extra.length > 0 && <div className="space-y-2 border-t pt-2 empty:hidden">{extra}</div>}
-    </div>
+    </Frame>
   );
 }

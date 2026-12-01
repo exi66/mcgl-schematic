@@ -69,7 +69,8 @@ export interface CameraPose {
 type Visibility = 0 | 1 | 2; // hidden, normal, ghost
 
 const UP = new THREE.Vector3(0, 1, 0);
-const PLAN_UP = new THREE.Vector3(-1, 0, 0);
+/** Plan view, as the map of the game and the Mapart preview: screen up = −Z (north), right = +X, down = +Z. */
+const PLAN_UP = new THREE.Vector3(0, 0, -1);
 const xyz = (v: THREE.Vector3): [number, number, number] => [v.x, v.y, v.z];
 
 const CHUNK = 32;
@@ -461,11 +462,12 @@ export class Viewer {
       this.persp.lookAt(center);
       this.explore?.placeFromCamera();
     } else if (this.mode === 'plan') {
-      // Plan: screen up = −X, screen left = +Z (as on the game map). A rotation, not a mirror.
-      this.plan.up.set(-1, 0, 0);
+      // Plan: screen up = −Z, screen right = +X, as on the game map. A rotation, not a mirror.
+      this.plan.up.copy(PLAN_UP);
       this.plan.position.set(center.x, s.height + 100, center.z);
       this.plan.lookAt(center.x, 0, center.z);
-      const half = Math.max(s.width / 2, s.length / 2 / aspect) * 1.1;
+      // The screen's height is the length (Z), its width is the width (X).
+      const half = Math.max(s.length / 2, s.width / 2 / aspect) * 1.1;
       this.plan.zoom = 1;
       this.plan.top = half;
       this.plan.bottom = -half;

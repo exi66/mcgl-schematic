@@ -85,14 +85,14 @@ export function BlockList({
                   {st.name}
                 </span>
                 <span className="text-xs text-muted-foreground tabular-nums">{fmt.format(st.count)}</span>
-                <span className="text-muted-foreground opacity-0 group-hover:opacity-100 [&_svg]:size-3.5">
+                <span className="text-muted-foreground opacity-0 group-hover:opacity-100 **:[svg]:size-3.5">
                   {isHidden ? <EyeOff /> : <Eye />}
                 </span>
               </button>
               <button
                 type="button"
                 className={cn(
-                  'p-0.5 text-muted-foreground hover:text-foreground [&_svg]:size-3.5',
+                  'p-0.5 text-muted-foreground hover:text-foreground **:[svg]:size-3.5',
                   isHl ? 'text-primary' : 'opacity-0 group-hover:opacity-100',
                 )}
                 onClick={() => onHighlight(isHl ? null : st.key)}

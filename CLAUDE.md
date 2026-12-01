@@ -57,7 +57,7 @@ browser (Playwright): `?url=./examples/all-blocks.schematic`, the dev build expo
 ## Layout
 
 ```
-src/schematic/   NBT reader/writer, .schematic parsing (pure TS)
+src/schematic/   NBT reader/writer, .schematic parsing and writing (write.ts, gzip) (pure TS)
 src/blocks/      pool.ts — block table (id → render kind, textures, model, pass); iteminfo — game names
 src/render/      mesher.ts (geometry per block kind), faces.ts (client face/UV code), model.ts (XML models),
                  transport.ts (transport pipes, port of render type 130), special.ts (shapes transcribed from the client's quad
@@ -68,8 +68,11 @@ src/components/  our React components: Toolbar, Viewport, SlicePanel, BlockList,
 src/lib/         utils.ts cn(); app.ts APP_NAME; i18n.ts; storage.ts + standard-schema.ts (settings storage)
 src/hooks/       use-stored.ts (settings), use-dark-theme.ts (theme + link override)
 src/messages/    ru.json — UI strings
-src/plugins/     plugin contract (api.ts) and registry (index.ts): block-card actions, a panel, a 3D layer,
-                 `slots` (own content in the block card, measure card, slice panel, block list)
+src/plugins/     plugin contract (api.ts) and registry (registry.ts: registerPlugin(), usePlugins(); index.ts registers the built-in ones): block-card actions, a panel, a 3D layer,
+                 `slots` (own content in the block card, measure card, slice panel, block list), a `Window`
+                 (floating, opened from the plugins menu; works without a schematic and can open one with
+                 `host.openSchematic`). mapart/ — picture → map plugin: colors.json (the game's minimap colour table),
+                 minimap.ts (the map of a schematic), convert.ts (colour matching, dither), build.ts (schematic)
 src/app/         loading, file picker, URL state (url.ts: every link parameter), material list export
                  (Markdown / forum BBCode)
 scripts/         test scene and icon generation (run with tsx)
@@ -96,7 +99,8 @@ After a change to the pool update the block's row in `BLOCKS.md` (hand-kept tabl
 
 - Sides as in the game: 0 bottom, 1 top, 2 −Z, 3 +Z, 4 −X, 5 +X. Block index `(y * length + z) * width + x`.
 - Block metadata is a whole byte, not 4 bits (the game has metas above 15, e.g. barrels 159:16–18).
-- Never mirror the scene: plan view is a rotation (screen up = −X, left = +Z).
+- Never mirror the scene: plan view is a rotation, oriented as the map of the game and the Mapart preview (screen up
+  = −Z, right = +X, down = +Z).
 - Blocks without tile entity data (schematics exported by the game have none) are drawn as the client draws
   them without it; connections that the client stores there (transport pipes) are derived from neighbours.
 - UI: shadcn (preset `b5KtPvff6`) + `@exi/theme`: radius 0, Geist Mono everywhere, brand primary; keyboard focus
@@ -109,5 +113,24 @@ After a change to the pool update the block's row in `BLOCKS.md` (hand-kept tabl
   the shared `i18nextLng` and never writes it. `src/messages/en.json` is an empty placeholder, so only Russian is
   offered for now; filling it in (every key of ru.json, see `test/messages.test.ts`) enables English — then add a
   language toggle that calls `setLanguage()`.
-- Plugins (`src/plugins/api.ts`) get the schematic and their own scene layer through `PluginHost`; they never touch
-  the viewer or React state directly.
+- Plugins (`src/plugins/api.ts`) get the schematic and their own scene layer through `PluginHost` (a window — through
+  `PluginWindowHost`, which also works without a schematic); they never touch the viewer or React state directly.
+- Floating windows and panels: everything that floats over the page uses `Frame` (src/components/Frame.tsx): a plugin
+  window, the cards over the viewport (block info, measurement), the slice panel, the toolbar, the status plates and the
+  hover hint. With a `title` it has a title bar (title, a close cross without a background, a separator); without one it
+  is headless (hints and plates without controls). Dialogs use `DialogFrame`, the same frame on top of the shadcn dialog.
+  Do not use the bare shadcn `DialogContent` (its close button floats) and do not hand-write a `border bg-card shadow`
+  box: the surface and the title bar come from `FRAME_SURFACE` and `FRAME_BAR`.
+- Phones: the app must be usable at 390 px wide (and 844 × 390 sideways). Rules: the header is one row, its buttons are
+  icons below `sm` (the text stays as `sr-only`); the list of blocks starts closed on a touch screen
+  (`wideScreen()` in App.tsx); the toolbar drops the explore mode and the hotkeys button (`max-sm:hidden
+pointer-coarse:hidden`: they need a keyboard and a held mouse) and scrolls sideways if it still does not fit; below
+  `lg` the status plates go to the top, below `sm` the cards (block info, measurement) are sheets above the toolbar and
+  a plugin window is full screen (`PluginWindow`). Check a new floating panel at 390 px before you finish.
+- Unsaved work: `Source.unsaved` (src/App.tsx) marks a schematic made or changed in the app and not downloaded yet. Any
+  action that would lose it (home, opening another schematic, a plugin replacing it) goes through `guard()`, which asks
+  (`UnsavedDialog`); `beforeunload` asks too. A schematic from a file or a link is saved by definition. A future editor
+  must set `unsaved: true` on every change; `saveSchematic()` (download) clears it.
+- mapart: `colors.json` is a dump of the game's minimap colour table (colour and opacity per block id and meta); it
+  is not generated by anything in the repo. After a new game release it must be taken again from the client
+  (ask the user how); `palette.ts` lists the blocks a map can be built of (full opaque cubes, no containers).

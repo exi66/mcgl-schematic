@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog } from '@/components/ui/dialog';
+import { DialogFrame } from './DialogFrame';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 
 type Row = [label: string, keys: ReactNode[]];
@@ -58,37 +59,34 @@ export function HotkeysDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   const { t } = useTranslation();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] gap-0 overflow-y-auto p-0 sm:max-w-[760px]">
-        <DialogHeader className="border-b px-5 py-4">
-          <DialogTitle>{t('hotkeys.title')}</DialogTitle>
-          <DialogDescription>
-            <Trans i18nKey="hotkeys.reopen" components={{ kbd: <Kbd /> }} />
-          </DialogDescription>
-        </DialogHeader>
-        <div className="px-5 pt-5 pb-6">
-          <div className="grid gap-x-10 gap-y-7 sm:grid-cols-2">
-            {sections(t).map(([title, rows]) => (
-              <section key={title}>
-                <h3 className="mb-3 border-b pb-1.5 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                  {title}
-                </h3>
-                <ul className="flex flex-col gap-1.5 text-sm">
-                  {rows.map(([label, keys]) => (
-                    <li key={label} className="flex items-center justify-between gap-3">
-                      <span>{label}</span>
-                      <KbdGroup className="shrink-0">
-                        {keys.map((k, i) => (
-                          <Kbd key={i}>{k}</Kbd>
-                        ))}
-                      </KbdGroup>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
+      <DialogFrame
+        title={t('hotkeys.title')}
+        description={<Trans i18nKey="hotkeys.reopen" components={{ kbd: <Kbd /> }} />}
+        className="sm:max-w-190"
+        bodyClassName="p-5"
+      >
+        <div className="grid gap-x-10 gap-y-7 sm:grid-cols-2">
+          {sections(t).map(([title, rows]) => (
+            <section key={title}>
+              <h3 className="mb-3 border-b pb-1.5 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                {title}
+              </h3>
+              <ul className="flex flex-col gap-1.5 text-sm">
+                {rows.map(([label, keys]) => (
+                  <li key={label} className="flex items-center justify-between gap-3">
+                    <span>{label}</span>
+                    <KbdGroup className="shrink-0">
+                      {keys.map((k, i) => (
+                        <Kbd key={i}>{k}</Kbd>
+                      ))}
+                    </KbdGroup>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 }

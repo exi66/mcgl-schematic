@@ -1,4 +1,3 @@
-import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { type ReactNode, forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { blockDef, blockDescription, blockName } from '../blocks/pool';
@@ -6,6 +5,7 @@ import type { Cell } from '../render/overlays';
 import { Viewer, type CameraPose, type DisplayState, type NavMode, type ViewState } from '../render/viewer';
 import { blockIndex, type Schematic } from '../schematic/schematic';
 import { BlockIcon } from './BlockIcon';
+import { Frame } from './Frame';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import type { Object3D } from 'three';
@@ -322,7 +322,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
         />
       )}
       {schematic && selected && (
-        <div className="absolute top-3 right-3 z-10 w-72">
+        <div className="absolute top-3 right-3 z-10 w-72 max-sm:top-auto max-sm:bottom-16 max-sm:left-3 max-sm:w-auto">
           <InfoCard
             block={selected}
             actions={blockActions?.(selected) ?? []}
@@ -335,18 +335,24 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
         </div>
       )}
       {showFps && v && (
-        <div className="pointer-events-none absolute right-3 bottom-3 z-20 border bg-card/90 px-2.5 py-1.5 text-xs leading-5 tabular-nums shadow-sm backdrop-blur">
+        <Frame
+          className="pointer-events-none absolute right-3 bottom-3 z-20 max-lg:top-3 max-lg:bottom-auto"
+          bodyClassName="px-2.5 py-1.5 text-xs leading-5 tabular-nums"
+        >
           {v.fps} FPS
-        </div>
+        </Frame>
       )}
       {explore && locked && (
         <>
           <div className="pointer-events-none absolute top-1/2 left-1/2 size-4 -translate-x-1/2 -translate-y-1/2 before:absolute before:top-1/2 before:left-0 before:h-0.5 before:w-full before:-translate-y-1/2 before:bg-white/80 after:absolute after:top-0 after:left-1/2 after:h-full after:w-0.5 after:-translate-x-1/2 after:bg-white/80" />
           {ex && camPos && (
-            <div className="pointer-events-none absolute top-3 left-3 z-10 border bg-card/90 px-2.5 py-1.5 text-xs leading-5 tabular-nums shadow-sm backdrop-blur">
+            <Frame
+              className="pointer-events-none absolute top-3 left-3 z-10"
+              bodyClassName="px-2.5 py-1.5 text-xs leading-5 tabular-nums"
+            >
               {ex.flying ? t('viewport.flying', { speed: ex.speed.toFixed(0) }) : t('viewport.walking')} ·{' '}
               {camPos.x.toFixed(1)} {camPos.y.toFixed(1)} {camPos.z.toFixed(1)}
-            </div>
+            </Frame>
           )}
           {hoverTips && lookAt && schematic && (
             <div className="pointer-events-none absolute top-[calc(50%+24px)] left-1/2 z-10 -translate-x-1/2">
@@ -362,10 +368,10 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
           className="absolute inset-0 z-10 flex items-center justify-center bg-black/35 backdrop-blur-[3px]"
           onClick={() => v?.lockExplore()}
         >
-          <span className="border bg-card/95 px-7 py-4 text-center shadow-lg">
+          <Frame bodyClassName="px-7 py-4 text-center">
             <span className="block text-sm font-semibold">{t('viewport.clickToLook')}</span>
             <span className="mt-1 block text-xs text-muted-foreground">{t('viewport.leaveExplore')}</span>
-          </span>
+          </Frame>
         </button>
       )}
     </div>
@@ -406,7 +412,10 @@ function ExploreHint({ flying }: { flying: boolean }) {
     [<Kbd>Esc</Kbd>, t('explore.releaseMouse')],
   ];
   return (
-    <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 max-w-[calc(100%-24px)] -translate-x-1/2 border bg-card/95 px-4 py-2.5 text-xs shadow-lg backdrop-blur">
+    <Frame
+      className="pointer-events-none absolute bottom-3 left-1/2 z-20 max-w-[calc(100%-24px)] -translate-x-1/2"
+      bodyClassName="px-4 py-2.5 text-xs"
+    >
       <ul className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 lg:flex-nowrap lg:whitespace-nowrap">
         {rows.map(([keys, label]) => (
           <li key={label} className="flex items-center gap-1.5">
@@ -415,7 +424,7 @@ function ExploreHint({ flying }: { flying: boolean }) {
           </li>
         ))}
       </ul>
-    </div>
+    </Frame>
   );
 }
 
@@ -451,42 +460,28 @@ function MeasureCard({
       for (let x = x0; x <= x1; x++) if (schematic.blocks[blockIndex(schematic, x, y, z)] !== 0) inside++;
   const fmt = new Intl.NumberFormat(i18n.language);
   return (
-    <div
-      className={`absolute left-3 z-10 w-56 border bg-card/95 text-sm shadow-lg backdrop-blur ${below ? 'top-12' : 'top-3'}`}
+    <Frame
+      title={`${w} × ${h} × ${l}`}
+      onClose={onClose}
+      closeLabel={t('measure.close')}
+      className={`absolute left-3 z-10 w-56 max-sm:top-auto max-sm:bottom-16 max-sm:w-[calc(100%-1.5rem)] ${below ? 'top-12' : 'top-3'}`}
+      bodyClassName="p-3 text-sm"
     >
-      <div className="flex items-start justify-between gap-2 border-b px-3 py-2.5">
-        <div>
-          <div className="font-semibold">
-            {w} × {h} × {l}
-          </div>
-          <div className="text-xs text-muted-foreground">
-            {t('measure.cells', { count: w * h * l, formatted: fmt.format(w * h * l) })}
-          </div>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="-mr-1 text-muted-foreground"
-          onClick={onClose}
-          aria-label={t('measure.close')}
-        >
-          <X />
-        </Button>
+      <div className="text-xs text-muted-foreground">
+        {t('measure.cells', { count: w * h * l, formatted: fmt.format(w * h * l) })}
       </div>
-      <div className="px-3 py-2.5">
-        <div className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-          {t('measure.blocksInside')}
-        </div>
-        <div className="mt-0.5">{fmt.format(inside)}</div>
-        <div className="mt-2 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-          {t('measure.range')}
-        </div>
-        <div className="mt-0.5 text-xs">
-          {x0} {y0} {z0} → {x1} {y1} {z1}
-        </div>
-        {extra.length > 0 && <div className="mt-2 space-y-2 border-t pt-2 empty:hidden">{extra}</div>}
+      <div className="mt-3 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+        {t('measure.blocksInside')}
       </div>
-    </div>
+      <div className="mt-0.5">{fmt.format(inside)}</div>
+      <div className="mt-2 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+        {t('measure.range')}
+      </div>
+      <div className="mt-0.5 text-xs">
+        {x0} {y0} {z0} → {x1} {y1} {z1}
+      </div>
+      {extra.length > 0 && <div className="mt-2 space-y-2 border-t pt-2 empty:hidden">{extra}</div>}
+    </Frame>
   );
 }
 
@@ -498,9 +493,10 @@ function hoverStyle(h: { px: number; py: number }): React.CSSProperties {
 function HoverCard({ block, style }: { block: BlockAt; style?: React.CSSProperties }) {
   const { t } = useTranslation();
   return (
-    <div
-      className="pointer-events-none z-10 flex max-w-72 items-center gap-2.5 border bg-card/95 px-3 py-2 text-xs shadow-lg backdrop-blur"
+    <Frame
+      className="pointer-events-none z-10 max-w-72"
       style={style}
+      bodyClassName="flex items-center gap-2.5 px-3 py-2 text-xs"
     >
       <BlockIcon id={block.id} meta={block.meta} size={32} />
       <div className="min-w-0 flex-1">
@@ -513,7 +509,7 @@ function HoverCard({ block, style }: { block: BlockAt; style?: React.CSSProperti
         </div>
         {!blockDef(block.id) && <div className="mt-1 text-muted-foreground">{t('block.stubShort')}</div>}
       </div>
-    </div>
+    </Frame>
   );
 }
 
@@ -531,11 +527,15 @@ function InfoCard({
   const { t } = useTranslation();
   const desc = blockDescription(block.id, block.meta);
   return (
-    <div className="border bg-card/95 p-3 text-xs shadow-lg backdrop-blur">
+    <Frame
+      title={blockName(block.id, block.meta)}
+      onClose={onClose}
+      closeLabel={t('block.deselect')}
+      bodyClassName="p-3 text-xs"
+    >
       <div className="flex items-center gap-2.5">
         <BlockIcon id={block.id} meta={block.meta} size={32} />
         <div className="min-w-0 flex-1">
-          <div className="text-sm leading-5 font-semibold">{blockName(block.id, block.meta)}</div>
           <div className="leading-5 text-muted-foreground tabular-nums">
             ID: {block.id}:{block.meta}
           </div>
@@ -543,15 +543,6 @@ function InfoCard({
             {t('block.position', { x: block.x, y: block.y, z: block.z })}
           </div>
         </div>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="-mr-1 self-start text-muted-foreground"
-          onClick={onClose}
-          aria-label={t('block.deselect')}
-        >
-          <X />
-        </Button>
       </div>
       {desc && <div className="mt-2 leading-relaxed text-muted-foreground">{desc}</div>}
       {!blockDef(block.id) && <div className="mt-2 text-muted-foreground">{t('block.stubLong')}</div>}
@@ -566,6 +557,6 @@ function InfoCard({
         </div>
       )}
       {extra.length > 0 && <div className="mt-3 space-y-2 border-t pt-2 empty:hidden">{extra}</div>}
-    </div>
+    </Frame>
   );
 }

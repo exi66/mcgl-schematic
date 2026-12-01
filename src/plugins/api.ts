@@ -1,5 +1,5 @@
 // Plugin contract. A plugin adds tools on top of the schematic: actions for a selected block, a panel opened by
-// an action, its own 3D layer in the scene, and its own content in the app's windows (see `slots`). Plugins are registered in ./index.ts.
+// an action, its own 3D layer in the scene, and its own content in the app's windows (see `slots`). Plugins are added with registerPlugin() (./registry.ts, re-exported by ./index.ts); built-in ones are registered in ./index.ts.
 //
 // Planned first plugin: BAK particle — "Запустить частицу" on a terminal (160): checks the assembly, finds the
 // particle source, flies the particle
@@ -32,6 +32,33 @@ export interface BlockAction {
   id: string;
   label: string;
   icon?: ReactNode;
+}
+
+/** What the app gives a plugin's window. Unlike `PluginHost` it works without an open schematic. */
+export interface PluginWindowHost {
+  /** The schematic that is open, if any. */
+  readonly schematic: Schematic | null;
+  /** Block at a cell of the open schematic; id 0 — air, outside, or no schematic. */
+  block(x: number, y: number, z: number): { id: number; meta: number };
+  /** Shows, replaces or clears (null) this plugin's 3D layer in the scene (needs an open schematic). */
+  setOverlay(object: Object3D | null): void;
+  /** Opens a schematic the plugin made in the viewer (replacing the open one); `name` is what the title shows. */
+  openSchematic(schematic: Schematic, name: string): void;
+}
+
+export interface PluginWindowProps {
+  host: PluginWindowHost;
+  /** Closes the window; the app clears the plugin's 3D layer. */
+  onClose: () => void;
+}
+
+/** How the plugin's window opens. */
+export interface PluginWindowOptions {
+  /** Width in px (default 320; never wider than the viewport). */
+  width?: number;
+  /** Where it opens, px from the top-left corner of the viewport (default 12, 12). */
+  x?: number;
+  y?: number;
 }
 
 export interface PluginPanelProps {
@@ -114,4 +141,10 @@ export interface Plugin {
   Panel?: ComponentType<PluginPanelProps>;
   /** Content for the app's windows. */
   slots?: PluginSlots;
+  /** Icon of the plugin's button in the toolbar (shown only with `Window`). */
+  icon?: ReactNode;
+  /** The plugin's own window: a button in the toolbar opens it, it floats over the viewport and can be dragged. */
+  Window?: ComponentType<PluginWindowProps>;
+  /** Size and place of the window. */
+  windowOptions?: PluginWindowOptions;
 }

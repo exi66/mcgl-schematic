@@ -33,6 +33,8 @@ import { Switch } from '@/components/ui/switch';
 import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { DisplayState, NavMode } from '../render/viewer';
+import { Frame } from './Frame';
+import { PluginsMenu, type PluginButton } from './PluginsMenu';
 import { Tip } from './Tip';
 
 /** Background presets (as in shulkr). */
@@ -77,9 +79,9 @@ function RowContent({
 }) {
   return (
     <>
-      <span className="inline-flex text-muted-foreground [&_svg]:size-3.5">{icon}</span>
+      <span className="inline-flex text-muted-foreground **:[svg]:size-3.5">{icon}</span>
       <span className="whitespace-nowrap">{label}</span>
-      <span className="flex justify-end">{hotkey && <Kbd>{hotkey}</Kbd>}</span>
+      <span className="flex justify-end pointer-coarse:hidden">{hotkey && <Kbd>{hotkey}</Kbd>}</span>
       <span className="flex justify-end">{control}</span>
     </>
   );
@@ -222,7 +224,7 @@ function DisplayMenu({
           className="flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-muted/60"
           onClick={() => onSelectPack(null)}
         >
-          <span className="inline-flex w-3.5 shrink-0 text-primary [&_svg]:size-3.5">
+          <span className="inline-flex w-3.5 shrink-0 text-primary **:[svg]:size-3.5">
             {activePackId === null && <Check />}
           </span>
           <span className="flex-1 truncate">{t('texturepack.default')}</span>
@@ -232,7 +234,7 @@ function DisplayMenu({
           className="flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-muted/60"
           onClick={() => onSelectPack(BUILTIN_HD_PACK.id)}
         >
-          <span className="inline-flex w-3.5 shrink-0 text-primary [&_svg]:size-3.5">
+          <span className="inline-flex w-3.5 shrink-0 text-primary **:[svg]:size-3.5">
             {activePackId === BUILTIN_HD_PACK.id && <Check />}
           </span>
           <span className="flex-1 truncate">{t('texturepack.hd')}</span>
@@ -248,7 +250,7 @@ function DisplayMenu({
               onClick={() => onSelectPack(p.id)}
               title={`${p.name} (${p.width}×${p.height})`}
             >
-              <span className="inline-flex w-3.5 shrink-0 text-primary [&_svg]:size-3.5">
+              <span className="inline-flex w-3.5 shrink-0 text-primary **:[svg]:size-3.5">
                 {activePackId === p.id && <Check />}
               </span>
               <span className="min-w-0 flex-1 truncate">{p.name}</span>
@@ -258,7 +260,7 @@ function DisplayMenu({
             </button>
             <button
               type="button"
-              className="p-0.5 text-muted-foreground hover:text-destructive [&_svg]:size-3"
+              className="p-0.5 text-muted-foreground hover:text-destructive **:[svg]:size-3"
               onClick={() => onDeletePack(p.id)}
               title={t('texturepack.delete')}
               aria-label={t('texturepack.delete')}
@@ -283,7 +285,7 @@ function DisplayMenu({
           className="mt-0.5 flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-[12px] text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
           onClick={() => fileRef.current?.click()}
         >
-          <span className="inline-flex w-3.5 shrink-0 [&_svg]:size-3.5">
+          <span className="inline-flex w-3.5 shrink-0 **:[svg]:size-3.5">
             <Upload />
           </span>
           <span>{t('texturepack.upload')}</span>
@@ -322,6 +324,9 @@ export function Toolbar({
   onSelectPack,
   onUploadPack,
   onDeletePack,
+  pluginButtons,
+  openPlugin,
+  onPlugin,
 }: {
   navMode: NavMode;
   onNavMode: (m: NavMode) => void;
@@ -344,10 +349,15 @@ export function Toolbar({
   onSelectPack: (id: string | null) => void;
   onUploadPack: (file: File) => void;
   onDeletePack: (id: string) => void;
+  /** Plugins that have a window: one toolbar button each. */
+  pluginButtons: PluginButton[];
+  /** The plugin whose window is open. */
+  openPlugin: string | null;
+  onPlugin: (id: string) => void;
 }) {
   const { t } = useTranslation();
   return (
-    <div className="pointer-events-auto flex items-center border bg-card/95 p-1 shadow-lg backdrop-blur">
+    <Frame className="pointer-events-auto max-w-full overflow-x-auto" bodyClassName="flex items-center p-1">
       <ToolbarModes navMode={navMode} onNavMode={onNavMode} />
       <Sep />
       <Tip content={tipText(t('toolbar.slice'), 'L')}>
@@ -365,6 +375,9 @@ export function Toolbar({
           <Ruler />
         </Toggle>
       </Tip>
+      {pluginButtons.length > 0 && (
+        <PluginsMenu bar toolClass={toolClass} plugins={pluginButtons} openPlugin={openPlugin} onPlugin={onPlugin} />
+      )}
       <Popover>
         <Tip content={t('toolbar.display')}>
           <PopoverTrigger
@@ -378,7 +391,7 @@ export function Toolbar({
         </Tip>
         <PopoverContent side="top" sideOffset={8} className="w-max gap-0 p-0">
           {/* Scrolls only when the menu does not fit on the screen. */}
-          <ScrollArea className="max-h-[calc(var(--available-height)-2px)] [&>[data-slot=scroll-area-viewport]]:max-h-[inherit]">
+          <ScrollArea className="max-h-[calc(var(--available-height)-2px)] *:data-[slot=scroll-area-viewport]:max-h-[inherit]">
             <div className="p-2">
               <DisplayMenu
                 display={display}
@@ -400,7 +413,12 @@ export function Toolbar({
       </Popover>
       <Sep />
       <Tip content={tipText(t('toolbar.hotkeys'), '?')}>
-        <Button variant="ghost" aria-label={t('toolbar.hotkeys')} onClick={onHelp} className={toolClass}>
+        <Button
+          variant="ghost"
+          aria-label={t('toolbar.hotkeys')}
+          onClick={onHelp}
+          className={cn(toolClass, 'max-sm:hidden pointer-coarse:hidden')}
+        >
           <Keyboard />
         </Button>
       </Tip>
@@ -409,7 +427,7 @@ export function Toolbar({
           {fullscreen ? <Minimize /> : <Maximize />}
         </Button>
       </Tip>
-    </div>
+    </Frame>
   );
 }
 
@@ -429,9 +447,13 @@ function ToolbarModes({ navMode, onNavMode }: { navMode: NavMode; onNavMode: (m:
           <ToggleGroupItem
             value={m.value}
             aria-label={t(`toolbar.modes.${m.value}.label`)}
-            className={cn(toolClass, 'aria-pressed:bg-primary aria-pressed:text-primary-foreground')}
+            className={cn(
+              toolClass,
+              'aria-pressed:bg-primary aria-pressed:text-primary-foreground',
+              m.value === 'explore' && 'max-sm:hidden pointer-coarse:hidden',
+            )}
           >
-            {m.icon} <span className="hidden sm:inline">{t(`toolbar.modes.${m.value}.short`)}</span>
+            {m.icon} <span className="hidden lg:inline">{t(`toolbar.modes.${m.value}.short`)}</span>
           </ToggleGroupItem>
         </Tip>
       ))}

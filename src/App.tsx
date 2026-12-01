@@ -1,7 +1,8 @@
-import { FolderOpen, Moon, PanelLeftClose, PanelLeftOpen, Sun } from 'lucide-react';
+import { Download, FolderOpen, Moon, PanelLeftClose, PanelLeftOpen, Sun } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { loadFromFile, loadFromUrl } from './app/load';
+import { downloadSchematic } from './app/save';
 import { appRoot, readUrlState, viewLink } from './app/url';
 import type { CameraPose, DisplayState, NavMode, SliceState, ViewState } from './render/viewer';
 import { ATLAS_HD_SIZE } from './render/atlas';
@@ -10,11 +11,23 @@ import { BlockList, blockStats } from './components/BlockList';
 import { TerrainHdContext, TerrainUrlContext } from './components/BlockIcon';
 import { HotkeysDialog } from './components/HotkeysDialog';
 import { SlicePanel } from './components/SlicePanel';
+import { Frame } from './components/Frame';
+import { PluginWindow } from './components/PluginWindow';
+import { UnsavedDialog } from './components/UnsavedDialog';
+import { PluginsMenu } from './components/PluginsMenu';
 import { Toolbar } from './components/Toolbar';
 import { ExportMenu } from './components/ExportMenu';
 import { OpenDialog } from './components/OpenDialog';
 import { Viewport, type CardAction, type ViewportHandle } from './components/Viewport';
-import { PLUGINS, type BlockRef, type MeasureBox, type Plugin, type PluginHost, type PluginSlots } from './plugins';
+import {
+  usePlugins,
+  type BlockRef,
+  type MeasureBox,
+  type Plugin,
+  type PluginHost,
+  type PluginSlots,
+  type PluginWindowHost,
+} from './plugins';
 import { blockIndex } from './schematic/schematic';
 import { Tip } from './components/Tip';
 import { cn } from '@/lib/utils';
@@ -49,7 +62,16 @@ const BACKGROUND = z
 interface Source {
   name: string;
   url?: string;
+  /**
+   * Made or changed in the app and not saved to a file yet: going elsewhere would lose it, so the app asks first (see
+   * `guard`). A schematic from a file or a link is saved by definition. An editor sets it on every change.
+   */
+  unsaved?: boolean;
 }
+
+/** A wide screen with a mouse has room for the list of blocks beside the scene; on a phone (also turned sideways) it starts closed. */
+const wideScreen = () =>
+  typeof window === 'undefined' || window.matchMedia('(min-width: 768px) and (pointer: fine)').matches;
 
 const isTyping = (e: KeyboardEvent) => {
   const t = e.target as HTMLElement | null;
@@ -86,7 +108,7 @@ export default function App() {
   const [texturePacks, setTexturePacks] = useState<TexturePackMeta[]>([]);
   // undefined until the saved texture pack is found, so the viewer does not load the built-in atlas first.
   const [terrainUrl, setTerrainUrl] = useState<string | null | undefined>(activePackId ? undefined : null);
-  const [sidebar, setSidebar, sidebarFromLink] = useStored('sidebar', true, {
+  const [sidebar, setSidebar, sidebarFromLink] = useStored('sidebar', wideScreen(), {
     schema: z.boolean(),
     override: initial.list,
   });
@@ -100,6 +122,9 @@ export default function App() {
   const viewportRef = useRef<ViewportHandle>(null);
   /** The plugin panel opened by a block action (src/plugins). */
   const [pluginRun, setPluginRun] = useState<{ plugin: Plugin; block: BlockRef; action: string } | null>(null);
+  /** The plugin whose window is open (id). */
+  const plugins = usePlugins();
+  const [pluginWindow, setPluginWindow] = useState<string | null>(null);
   const firstLoad = useRef(true);
 
   useEffect(() => {
@@ -194,6 +219,50 @@ export default function App() {
     }
   }, []);
 
+  /** What the user wanted to do when the schematic is not saved, waiting for the answer of the dialog. */
+  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
+  const unsaved = schematic !== null && source?.unsaved === true;
+  /** Runs `action` now, or after the user has decided what to do with the unsaved schematic. */
+  const guard = useCallback(
+    (action: () => void) => {
+      if (unsaved) setPendingLeave(() => action);
+      else action();
+    },
+    [unsaved],
+  );
+  // The browser asks too when the tab is closed or reloaded.
+  useEffect(() => {
+    if (!unsaved) return;
+    const onLeave = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', onLeave);
+    return () => window.removeEventListener('beforeunload', onLeave);
+  }, [unsaved]);
+
+  /** The main page: no schematic, no link parameters. */
+  const goHome = useCallback(() => {
+    setSchematic(null);
+    setSource(null);
+    setPose(null);
+    setHidden(new Set());
+    setHighlight(null);
+    setError(null);
+    setMeasureMode(false);
+    window.history.replaceState(null, '', appRoot());
+  }, []);
+
+  /** Saves the open schematic to a file; true if it was. */
+  const saveSchematic = useCallback(async (): Promise<boolean> => {
+    if (!schematic || !source) return false;
+    try {
+      await downloadSchematic(schematic, source.name);
+      setSource((s) => s && { ...s, unsaved: false });
+      return true;
+    } catch (e) {
+      setError((e as Error).message);
+      return false;
+    }
+  }, [schematic, source]);
+
   const openUrl = useCallback(
     (url: string) => {
       const name = decodeURIComponent(url.split(/[?#]/)[0].split('/').pop() || url);
@@ -202,6 +271,9 @@ export default function App() {
     [open],
   );
   const openFile = useCallback((f: File) => open(() => loadFromFile(f), { name: f.name }), [open]);
+  /** The same, after the user has decided what to do with an unsaved schematic. */
+  const openUrlGuarded = useCallback((url: string) => guard(() => void openUrl(url)), [guard, openUrl]);
+  const openFileGuarded = useCallback((f: File) => guard(() => void openFile(f)), [guard, openFile]);
 
   const pageTitle = `${APP_NAME} - ${schematic && source ? source.name : t('app.home')}`;
   useEffect(() => {
@@ -325,9 +397,20 @@ export default function App() {
     [schematic],
   );
 
+  /** A plugin's window works with or without a schematic, and can open one. */
+  const makeWindowHost = useCallback(
+    (plugin: Plugin): PluginWindowHost => ({
+      schematic,
+      block: (x, y, z) => makeHost(plugin)?.block(x, y, z) ?? { id: 0, meta: 0 },
+      setOverlay: (object) => viewportRef.current?.setOverlay(plugin.id, object),
+      openSchematic: (s, name) => guard(() => void open(async () => s, { name, unsaved: true })),
+    }),
+    [schematic, makeHost, open, guard],
+  );
+
   const blockActions = useCallback(
     (block: BlockRef): CardAction[] =>
-      PLUGINS.flatMap((plugin) => {
+      plugins.flatMap((plugin) => {
         const host = makeHost(plugin);
         if (!host || !plugin.blockActions) return [];
         return plugin.blockActions(block, host).map((a) => ({
@@ -337,7 +420,7 @@ export default function App() {
           run: () => setPluginRun({ plugin, block, action: a.id }),
         }));
       }),
-    [makeHost],
+    [plugins, makeHost],
   );
 
   /** What the plugins put into a window's slot, one node per plugin that has the slot. */
@@ -346,15 +429,25 @@ export default function App() {
       slot: K,
       props: Omit<React.ComponentProps<NonNullable<PluginSlots[K]>>, 'host'>,
     ): React.ReactNode[] =>
-      PLUGINS.flatMap((plugin) => {
+      plugins.flatMap((plugin) => {
         const Slot = plugin.slots?.[slot] as React.ComponentType<Record<string, unknown>> | undefined;
         const host = makeHost(plugin);
         return Slot && host ? [<Slot key={`${plugin.id}:${slot}`} host={host} {...props} />] : [];
       }),
-    [makeHost],
+    [plugins, makeHost],
   );
   const infoSlots = useCallback((block: BlockRef) => slotNodes('blockInfo', { block }), [slotNodes]);
   const measureSlots = useCallback((box: MeasureBox) => slotNodes('measure', { box }), [slotNodes]);
+
+  const windowPlugin = plugins.find((p) => p.id === pluginWindow && p.Window);
+  const pluginButtons = plugins.filter((p) => p.Window).map((p) => ({ id: p.id, name: p.name, icon: p.icon }));
+  const togglePluginWindow = useCallback(
+    (id: string) => {
+      if (pluginWindow) viewportRef.current?.setOverlay(pluginWindow, null);
+      setPluginWindow(pluginWindow === id ? null : id);
+    },
+    [pluginWindow],
+  );
 
   const closePlugin = useCallback(() => {
     if (pluginRun) viewportRef.current?.setOverlay(pluginRun.plugin.id, null);
@@ -379,7 +472,8 @@ export default function App() {
             className="flex h-full flex-col"
             onDragOver={(e) => {
               e.preventDefault();
-              setDragging(true);
+              // While a plugin window is open, drops are the plugin's (a picture is not a schematic): no highlight, no opening.
+              setDragging(pluginWindow === null);
             }}
             onDragLeave={(e) => {
               if (e.currentTarget === e.target) setDragging(false);
@@ -387,13 +481,14 @@ export default function App() {
             onDrop={(e) => {
               e.preventDefault();
               setDragging(false);
+              if (pluginWindow !== null) return;
               const f = e.dataTransfer.files[0];
-              if (f) void openFile(f);
+              if (f) openFileGuarded(f);
             }}
           >
             {!fullscreen && !embed && (
-              <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-card px-3 py-2">
-                <div className="flex min-w-0 items-center gap-2">
+              <header className="flex items-center gap-x-2 border-b bg-card px-3 py-2 sm:gap-x-4">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
                   {schematic && (
                     <Tip content={`${sidebar ? t('app.hideList') : t('app.showList')} (M)`}>
                       <Button
@@ -406,17 +501,43 @@ export default function App() {
                       </Button>
                     </Tip>
                   )}
-                  <CubeLogo />
-                  <h1
-                    className="truncate text-base font-semibold tracking-tight"
-                    title={schematic && source ? (source.url ?? source.name) : undefined}
-                  >
-                    {pageTitle}
+                  <h1 className="flex min-w-0 items-center gap-2 overflow-hidden text-base font-semibold tracking-tight">
+                    {/* The logo and the name lead to the main page (a real link: it opens in a new tab with Ctrl). */}
+                    <a
+                      href={appRoot()}
+                      title={t('app.home')}
+                      className="flex shrink-0 items-center gap-2"
+                      onClick={(e) => {
+                        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                        e.preventDefault();
+                        if (schematic) guard(goHome);
+                      }}
+                    >
+                      <CubeLogo />
+                      <span className="max-sm:sr-only">{APP_NAME}</span>
+                    </a>
+                    <span className="truncate" title={schematic && source ? (source.url ?? source.name) : undefined}>
+                      <span className="max-sm:hidden">- </span>
+                      {schematic && source ? source.name : t('app.home')}
+                    </span>
+                    {unsaved && (
+                      <span className="shrink-0 text-primary" title={t('app.unsaved')}>
+                        *
+                      </span>
+                    )}
                   </h1>
                 </div>
-                <div className="ml-auto flex items-center gap-2">
+                <div className="ml-auto flex shrink-0 items-center gap-2">
+                  {pluginButtons.length > 0 && (
+                    <PluginsMenu plugins={pluginButtons} openPlugin={pluginWindow} onPlugin={togglePluginWindow} />
+                  )}
+                  {schematic && (
+                    <Button variant="outline" size="sm" onClick={() => void saveSchematic()}>
+                      <Download /> <span className="max-sm:sr-only">{t('app.download')}</span>
+                    </Button>
+                  )}
                   <Button variant="outline" size="sm" onClick={() => setOpenDialog(true)} disabled={loading}>
-                    <FolderOpen /> {t('app.open')}
+                    <FolderOpen /> <span className="max-sm:sr-only">{t('app.open')}</span>
                   </Button>
                   <Button
                     variant="ghost"
@@ -508,7 +629,10 @@ export default function App() {
                 />
                 {schematic && (
                   <>
-                    <div className="pointer-events-none absolute bottom-3 left-3 z-10 border bg-card/90 px-2.5 py-1.5 text-xs leading-5 tabular-nums shadow-sm backdrop-blur">
+                    <Frame
+                      className="pointer-events-none absolute bottom-3 left-3 z-10 max-lg:top-3 max-lg:bottom-auto"
+                      bodyClassName="px-2.5 py-1.5 text-xs leading-5 tabular-nums"
+                    >
                       <div>
                         {schematic.width} × {schematic.height} × {schematic.length}
                       </div>
@@ -522,7 +646,7 @@ export default function App() {
                           })}
                         </div>
                       )}
-                    </div>
+                    </Frame>
                     {navMode !== 'explore' && slice.enabled && (
                       <div className="absolute top-1/2 right-3 z-10 -translate-y-1/2">
                         <SlicePanel
@@ -536,7 +660,7 @@ export default function App() {
                     )}
                     <div
                       className={cn(
-                        'pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2',
+                        'pointer-events-none absolute bottom-3 left-1/2 z-20 max-w-[calc(100%-1rem)] -translate-x-1/2',
                         exploreLocked && 'hidden',
                       )}
                     >
@@ -568,9 +692,26 @@ export default function App() {
                         onSelectPack={setActivePackId}
                         onUploadPack={(f) => void handleUploadPack(f)}
                         onDeletePack={(id) => void handleDeletePack(id)}
+                        pluginButtons={pluginButtons}
+                        openPlugin={pluginWindow}
+                        onPlugin={togglePluginWindow}
                       />
                     </div>
                   </>
+                )}
+                {windowPlugin?.Window && (
+                  <PluginWindow
+                    key={windowPlugin.id}
+                    id={windowPlugin.id}
+                    title={windowPlugin.name}
+                    options={windowPlugin.windowOptions}
+                    onClose={() => togglePluginWindow(windowPlugin.id)}
+                  >
+                    <windowPlugin.Window
+                      host={makeWindowHost(windowPlugin)}
+                      onClose={() => togglePluginWindow(windowPlugin.id)}
+                    />
+                  </PluginWindow>
                 )}
                 {pluginRun && pluginRun.plugin.Panel && makeHost(pluginRun.plugin) && (
                   <div className="absolute top-3 left-3 z-20 w-80">
@@ -595,19 +736,28 @@ export default function App() {
                   </div>
                 )}
                 {loading && schematic && (
-                  <div className="absolute top-3 left-1/2 z-30 -translate-x-1/2 bg-card px-3 py-1 text-sm shadow">
+                  <Frame className="absolute top-3 left-1/2 z-30 -translate-x-1/2" bodyClassName="px-3 py-1 text-sm">
                     {t('app.loading')}
-                  </div>
+                  </Frame>
                 )}
               </main>
             </div>
             <HotkeysDialog open={help} onOpenChange={setHelp} />
+            <UnsavedDialog
+              open={pendingLeave !== null}
+              onCancel={() => setPendingLeave(null)}
+              onDiscard={() => {
+                const action = pendingLeave;
+                setPendingLeave(null);
+                action?.();
+              }}
+            />
             <OpenDialog
               open={openDialog}
               onOpenChange={setOpenDialog}
-              onUrl={(u) => void openUrl(u)}
-              onFile={(f) => void openFile(f)}
-              onExample={() => void openUrl(EXAMPLE)}
+              onUrl={openUrlGuarded}
+              onFile={openFileGuarded}
+              onExample={() => openUrlGuarded(EXAMPLE)}
               onError={onError}
               loading={loading}
             />

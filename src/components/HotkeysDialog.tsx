@@ -53,6 +53,20 @@ const sections = (t: TFunction): [string, Row[]][] => [
       [t('hotkeys.clear'), ['Esc']],
     ],
   ],
+  [
+    t('hotkeys.sections.editor'),
+    [
+      [t('hotkeys.editTools'), ['V', 'S', 'B', 'X', 'P']],
+      [t('hotkeys.undo'), ['Ctrl', 'Z']],
+      [t('hotkeys.redo'), ['Ctrl', 'Y']],
+      [t('hotkeys.copyPaste'), ['Ctrl', 'C / X / V']],
+      [t('hotkeys.selectAll'), ['Ctrl', 'A']],
+      [t('hotkeys.delete'), ['Del']],
+      [t('hotkeys.turn'), ['⇧', 'Q', 'E']],
+      [t('hotkeys.moveSelection'), ['←', '↑', '→', '↓', 'PgUp', 'PgDn']],
+      [t('hotkeys.cancelPaste'), ['Esc']],
+    ],
+  ],
 ];
 
 export function HotkeysDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {

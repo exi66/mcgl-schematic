@@ -11,6 +11,10 @@ export const TerrainUrlContext = createContext<string | null>(null);
 export const TerrainHdContext = createContext(false);
 const FX_INDEX = new Map<number, number>(FX_SLOTS.map((s, i) => [s, i]));
 
+/** A colour multiplier (0..1 channels) as a CSS colour. */
+const tintCss = ([r, g, b]: [number, number, number]) =>
+  `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)})`;
+
 /** Face shown as the icon: the front, like an item in the game; the top only where the top is the face. */
 function iconSide(id: number, render: RenderKind, meta: number): Side {
   if (render === 'fluid' || render === 'redstoneWire' || render === 'electricWire' || render === 'repeater') return 1;
@@ -91,7 +95,10 @@ export function BlockIcon({
       />
     );
   }
-  const tex = d.tex(iconSide(d.id, d.render, meta), meta);
+  const side = iconSide(d.id, d.render, meta);
+  const tex = d.tex(side, meta);
+  // Blocks the client colours (brick, coloured slabs, leaves, toned glass...): the tile is multiplied by the colour.
+  const tint = d.tint?.(side, meta);
   const k = size / 16;
   const fx = FX_INDEX.get(tex);
   const wire = d.render === 'redstoneWire' || d.render === 'electricWire';
@@ -108,8 +115,16 @@ export function BlockIcon({
           backgroundImage: `url(${terrainUrl ?? `${BASE}assets/terrain.png`})`,
           backgroundSize: `${512 * k}px ${512 * k}px`,
           backgroundPosition: `${-tileX(tex) * k}px ${-tileY(tex) * k}px`,
-          backgroundColor: wire ? d.color : undefined,
-          backgroundBlendMode: wire ? 'multiply' : undefined,
+          backgroundColor: tint ? tintCss(tint) : wire ? d.color : undefined,
+          backgroundBlendMode: tint || wire ? 'multiply' : undefined,
+          // The colour fills only what the tile draws (leaves and glass have holes).
+          ...(tint
+            ? {
+                maskImage: `url(${terrainUrl ?? `${BASE}assets/terrain.png`})`,
+                maskSize: `${512 * k}px ${512 * k}px`,
+                maskPosition: `${-tileX(tex) * k}px ${-tileY(tex) * k}px`,
+              }
+            : {}),
         };
   return (
     <span

@@ -13,6 +13,7 @@ import {
   Minimize,
   MousePointer2,
   Palette,
+  PencilRuler,
   Rotate3d,
   RotateCcw,
   Ruler,
@@ -309,6 +310,8 @@ export function Toolbar({
   onSlice,
   measure,
   onMeasure,
+  editor,
+  onEditor,
   display,
   onDisplay,
   onReset,
@@ -334,6 +337,9 @@ export function Toolbar({
   onSlice: () => void;
   measure: boolean;
   onMeasure: () => void;
+  /** The editor mode is on. */
+  editor: boolean;
+  onEditor: () => void;
   display: DisplayState;
   onDisplay: (d: DisplayState) => void;
   onReset: () => void;
@@ -373,6 +379,16 @@ export function Toolbar({
           className={toolClass}
         >
           <Ruler />
+        </Toggle>
+      </Tip>
+      <Tip content={tipText(t('toolbar.editorTip'))}>
+        <Toggle
+          aria-label={t('toolbar.editor')}
+          pressed={editor}
+          onPressedChange={() => onEditor()}
+          className={cn(toolClass, 'max-sm:hidden pointer-coarse:hidden')}
+        >
+          <PencilRuler />
         </Toggle>
       </Tip>
       {pluginButtons.length > 0 && (

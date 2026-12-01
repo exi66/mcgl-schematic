@@ -7,7 +7,7 @@ import { appRoot, readUrlState, viewLink } from './app/url';
 import type { CameraPose, DisplayState, NavMode, SliceState, ViewState } from './render/viewer';
 import { ATLAS_HD_SIZE } from './render/atlas';
 import type { Schematic } from './schematic/schematic';
-import { BlockList, blockStats } from './components/BlockList';
+import { BlockList, blockStats, type BlockStat } from './components/BlockList';
 import { TerrainHdContext, TerrainUrlContext } from './components/BlockIcon';
 import { HotkeysDialog } from './components/HotkeysDialog';
 import { SlicePanel } from './components/SlicePanel';
@@ -29,12 +29,15 @@ import {
   type PluginWindowHost,
 } from './plugins';
 import { blockIndex } from './schematic/schematic';
+import { EditorController, type Tool } from './editor/controller';
+import { EditorPanel } from './components/EditorPanel';
 import { Tip } from './components/Tip';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useDarkTheme } from '@/hooks/use-dark-theme';
+import { useCanEdit } from '@/hooks/use-can-edit';
 import { useStored } from '@/hooks/use-stored';
 import { APP_NAME } from '@/lib/app';
 import {
@@ -114,6 +117,14 @@ export default function App() {
   });
   const embed = initial.embed ?? false;
   const [measureMode, setMeasureMode] = useState(false);
+  /** The editor mode (src/editor): the schematic can be changed. */
+  const [editorToggled, setEditorToggled] = useState(false);
+  /** Not on a phone: the editor needs a keyboard and a mouse. */
+  const canEdit = useCanEdit();
+  const editorOn = editorToggled && canEdit;
+  const editor = useMemo(() => new EditorController(), []);
+  /** The block counts after an edit (the schematic is changed in place, so the memo below does not see it). */
+  const [editedStats, setEditedStats] = useState<{ schematic: Schematic; stats: BlockStat[] } | null>(null);
   const [exploreLocked, setExploreLocked] = useState(false);
   const [help, setHelp] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -372,7 +383,81 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [schematic, navMode, toggleSlice, stepSlice, setOrtho, setGrid, setSidebar, toggleFullscreen]);
 
-  const stats = useMemo(() => (schematic ? blockStats(schematic) : []), [schematic]);
+  // The editor works on the open schematic; its edits redraw the viewport and make the schematic unsaved.
+  useEffect(() => {
+    editor.attach(schematic);
+    if (import.meta.env.DEV) (window as unknown as { __editor: EditorController }).__editor = editor;
+  }, [editor, schematic]);
+  useEffect(() => {
+    editor.setOnEdit((box) => {
+      viewport?.refresh(box);
+      if (editor.schematic) setEditedStats({ schematic: editor.schematic, stats: blockStats(editor.schematic) });
+      setSource((s) => (s && !s.unsaved ? { ...s, unsaved: true } : s));
+    });
+  }, [editor, viewport]);
+  useEffect(() => {
+    if (!editorOn) editor.cancelPaste();
+  }, [editor, editorOn]);
+  // Editor hotkeys come before the viewer's (the capture phase), so that Ctrl+Z, ⇧Q and the like are the editor's.
+  useEffect(() => {
+    if (!editorOn || !schematic) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e) || e.altKey) return;
+      if (navMode === 'explore' && document.pointerLockElement !== null) return;
+      const ctrl = e.ctrlKey || e.metaKey;
+      let done = false;
+      if (ctrl) {
+        if (e.code === 'KeyZ') done = e.shiftKey ? editor.redo() || true : editor.undo() || true;
+        else if (e.code === 'KeyY') done = editor.redo() || true;
+        else if (e.code === 'KeyC') done = editor.copy() || true;
+        else if (e.code === 'KeyX') done = editor.cut() || true;
+        else if (e.code === 'KeyV') done = editor.startPaste() || true;
+        else if (e.code === 'KeyA') {
+          editor.selectAll();
+          done = true;
+        }
+      } else if (e.code === 'Delete' || e.code === 'Backspace') {
+        done = editor.clearSelection() || editor.selection !== null;
+      } else if (e.code === 'Escape') {
+        if (editor.cancelPaste()) done = true;
+        else if (editor.selection) {
+          editor.setSelection(null);
+          done = true;
+        }
+      } else if (e.code.startsWith('Arrow') || e.code === 'PageUp' || e.code === 'PageDown') {
+        // Arrows move the selected region (as on the plan: up is −Z), PageUp / PageDown — up and down.
+        const step = e.shiftKey ? 10 : 1;
+        const d = {
+          ArrowLeft: [-1, 0, 0],
+          ArrowRight: [1, 0, 0],
+          ArrowUp: [0, 0, -1],
+          ArrowDown: [0, 0, 1],
+          PageUp: [0, 1, 0],
+          PageDown: [0, -1, 0],
+        }[e.code];
+        if (d && editor.selection) done = editor.moveSelection(d[0] * step, d[1] * step, d[2] * step) || true;
+      } else if (e.shiftKey && (e.code === 'KeyQ' || e.code === 'KeyE')) {
+        const q = e.code === 'KeyE' ? 1 : -1;
+        if (editor.paste) editor.turnPaste(q);
+        else editor.turnSelection(q);
+        done = true;
+      } else if (
+        !e.shiftKey &&
+        (e.code === 'KeyV' || e.code === 'KeyS' || e.code === 'KeyB' || e.code === 'KeyX' || e.code === 'KeyP')
+      ) {
+        editor.setTool({ KeyV: 'move', KeyS: 'select', KeyB: 'place', KeyX: 'erase', KeyP: 'pipette' }[e.code] as Tool);
+        done = true;
+      }
+      if (!done) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [editor, editorOn, schematic, navMode]);
+
+  const loadedStats = useMemo(() => (schematic ? blockStats(schematic) : []), [schematic]);
+  const stats = editedStats && editedStats.schematic === schematic ? editedStats.stats : loadedStats;
   const nonAir = useMemo(() => stats.reduce((a, s) => a + s.count, 0), [stats]);
   const materials = useMemo(
     () => ({
@@ -641,6 +726,7 @@ export default function App() {
                   measureSlots={measureSlots}
                   initialPose={initial.camera}
                   onPose={onPose}
+                  editor={editorOn && schematic ? editor : null}
                 />
                 {schematic && (
                   <>
@@ -686,6 +772,8 @@ export default function App() {
                         onSlice={toggleSlice}
                         measure={measureMode}
                         onMeasure={() => setMeasureMode((m) => !m)}
+                        editor={editorOn}
+                        onEditor={() => setEditorToggled((v) => !v)}
                         display={display}
                         onDisplay={(d) => {
                           setGrid(d.grid);
@@ -756,6 +844,11 @@ export default function App() {
                   </Frame>
                 )}
               </main>
+              {schematic && editorOn && navMode !== 'explore' && !fullscreen && (
+                <aside className="flex max-h-[38vh] w-full shrink-0 flex-col overflow-hidden border-b bg-sidebar md:max-h-none md:w-80 md:border-b-0 md:border-l">
+                  <EditorPanel editor={editor} onClose={() => setEditorToggled(false)} />
+                </aside>
+              )}
             </div>
             <HotkeysDialog open={help} onOpenChange={setHelp} />
             <UnsavedDialog

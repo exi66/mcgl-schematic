@@ -5,6 +5,7 @@ import i18next from 'i18next';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { BLOCKS, MODEL_NAMES, variantKey } from '../blocks/pool';
+import type { Clip } from '../editor/clip';
 import type { Schematic } from '../schematic/schematic';
 import { ExploreControls } from './explore';
 import type { GeoArrays } from './geometry';
@@ -231,6 +232,7 @@ export class Viewer {
   private schematic?: Schematic;
   private state?: ViewState;
   private vis?: Uint8Array;
+  private hasGhost = false;
   private frame = 0;
   private loop = 0;
   private lastTime = 0;
@@ -935,6 +937,9 @@ export class Viewer {
 
   private clearContent(): void {
     this.animatedModels.clear();
+    this.chunkMeshes.clear();
+    this.chunkModels.clear();
+    this.modelMeshes = [];
     for (const obj of [...this.content.children]) {
       this.content.remove(obj);
       if (obj instanceof THREE.InstancedMesh) obj.dispose();
@@ -942,51 +947,116 @@ export class Viewer {
     }
   }
 
+  /** The meshes of each chunk (by "cx,cz") and the models standing in it, so that a chunk can be rebuilt alone. */
+  private chunkMeshes = new Map<string, THREE.Object3D[]>();
+  private chunkModels = new Map<string, { normal: ModelInstance[]; ghost: ModelInstance[] }>();
+  /** The instanced meshes of the models (all chunks together). */
+  private modelMeshes: THREE.Object3D[] = [];
+
+  private disposeObject(obj: THREE.Object3D): void {
+    this.content.remove(obj);
+    if (obj instanceof THREE.InstancedMesh) obj.dispose();
+    else if (obj instanceof THREE.Mesh) obj.geometry.dispose();
+  }
+
   private rebuild(): void {
     const s = this.schematic!;
-    const m = this.materials!;
     const { vis, hasGhost } = this.computeVisibility();
     this.vis = vis;
+    this.hasGhost = hasGhost;
     this.clearContent();
     const normal = this.voxels(1);
     const ghost = hasGhost ? this.voxels(2) : null;
-    const instances: { normal: ModelInstance[]; ghost: ModelInstance[] } = { normal: [], ghost: [] };
+    for (let cz = 0; cz < s.length; cz += CHUNK)
+      for (let cx = 0; cx < s.width; cx += CHUNK) this.meshChunk(cx, cz, normal, ghost);
+    this.rebuildModels();
+    this.requestRender();
+  }
+
+  /** Meshes one chunk (its corner column) and keeps its meshes and models. */
+  private meshChunk(cx: number, cz: number, normal: Voxels, ghost: Voxels | null): void {
+    const s = this.schematic!;
+    const m = this.materials!;
+    const key = `${cx},${cz}`;
+    const meshes: THREE.Object3D[] = [];
     const add = (a: GeoArrays, mat: THREE.Material, order: number) => {
       if (a.indices.length === 0) return;
       const mesh = new THREE.Mesh(toGeometry(a), mat);
       mesh.renderOrder = order;
       mesh.matrixAutoUpdate = false;
       this.content.add(mesh);
+      meshes.push(mesh);
     };
-    for (let cz = 0; cz < s.length; cz += CHUNK)
-      for (let cx = 0; cx < s.width; cx += CHUNK) {
-        const region = {
-          x0: cx,
-          y0: 0,
-          z0: cz,
-          x1: Math.min(s.width, cx + CHUNK),
-          y1: s.height,
-          z1: Math.min(s.length, cz + CHUNK),
-        };
-        const a = meshRegion(normal, region);
-        add(a.solid, m.solid, 0);
-        add(a.unknown, m.unknown, 0);
-        add(a.cutout, m.cutout, 1);
-        add(a.translucent, m.translucent, 3);
-        instances.normal.push(...a.models);
-        if (ghost) {
-          const b = meshRegion(ghost, region);
-          for (const part of [b.solid, b.cutout, b.translucent]) add(part, m.ghost, 4);
-          add(b.unknown, m.ghostUnknown, 4);
-          instances.ghost.push(...b.models);
-        }
+    const region = {
+      x0: cx,
+      y0: 0,
+      z0: cz,
+      x1: Math.min(s.width, cx + CHUNK),
+      y1: s.height,
+      z1: Math.min(s.length, cz + CHUNK),
+    };
+    const a = meshRegion(normal, region);
+    add(a.solid, m.solid, 0);
+    add(a.unknown, m.unknown, 0);
+    add(a.cutout, m.cutout, 1);
+    add(a.translucent, m.translucent, 3);
+    const models = { normal: a.models, ghost: [] as ModelInstance[] };
+    if (ghost) {
+      const b = meshRegion(ghost, region);
+      for (const part of [b.solid, b.cutout, b.translucent]) add(part, m.ghost, 4);
+      add(b.unknown, m.ghostUnknown, 4);
+      models.ghost = b.models;
+    }
+    this.chunkMeshes.set(key, meshes);
+    this.chunkModels.set(key, models);
+  }
+
+  /** The instanced meshes of all models, from the models of every chunk. */
+  private rebuildModels(): void {
+    for (const obj of this.modelMeshes) this.disposeObject(obj);
+    this.modelMeshes = [];
+    this.animatedModels.clear();
+    const normal: ModelInstance[] = [];
+    const ghost: ModelInstance[] = [];
+    for (const c of this.chunkModels.values()) {
+      normal.push(...c.normal);
+      ghost.push(...c.ghost);
+    }
+    this.addModels(normal, false);
+    if (ghost.length > 0) this.addModels(ghost, true);
+  }
+
+  /**
+   * The blocks of a box (cells, both corners inclusive) were changed in the schematic: re-meshes the chunks around it
+   * (a block shapes its neighbours) and the models. Cheap compared with a rebuild of everything.
+   */
+  refreshBox(box: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }): void {
+    const s = this.schematic;
+    if (!s || !this.state || !this.materials) return;
+    const { vis, hasGhost } = this.computeVisibility();
+    this.vis = vis;
+    if (hasGhost !== this.hasGhost) {
+      // The ghost layer appeared or went away: everything is drawn anew.
+      this.rebuild();
+      return;
+    }
+    const normal = this.voxels(1);
+    const ghost = hasGhost ? this.voxels(2) : null;
+    const m = 2; // a block reads the neighbours up to two cells away
+    const cx0 = Math.floor(Math.max(0, box.x0 - m) / CHUNK) * CHUNK;
+    const cx1 = Math.floor(Math.min(s.width - 1, box.x1 + m) / CHUNK) * CHUNK;
+    const cz0 = Math.floor(Math.max(0, box.z0 - m) / CHUNK) * CHUNK;
+    const cz1 = Math.floor(Math.min(s.length - 1, box.z1 + m) / CHUNK) * CHUNK;
+    for (let cz = cz0; cz <= cz1; cz += CHUNK)
+      for (let cx = cx0; cx <= cx1; cx += CHUNK) {
+        for (const obj of this.chunkMeshes.get(`${cx},${cz}`) ?? []) this.disposeObject(obj);
+        this.meshChunk(cx, cz, normal, ghost);
       }
-    this.addModels(instances.normal, false);
-    if (instances.ghost.length > 0) this.addModels(instances.ghost, true);
+    this.rebuildModels();
     this.requestRender();
   }
 
-  private addModels(list: ModelInstance[], ghost: boolean): void {
+  private addModels(list: ModelInstance[], ghost: boolean, target: THREE.Object3D = this.content): void {
     const byModel = new Map<string, ModelInstance[]>();
     for (const inst of list) {
       const arr = byModel.get(inst.model) ?? [];
@@ -1012,7 +1082,8 @@ export class Viewer {
         mesh.frustumCulled = false;
         this.animatedModels.add(model);
       }
-      this.content.add(mesh);
+      target.add(mesh);
+      if (target === this.content) this.modelMeshes.push(mesh);
     }
   }
 
@@ -1047,6 +1118,153 @@ export class Viewer {
       5000,
     );
   }
+
+  /**
+   * The cell a block would be put in when the user points at the canvas: the one next to the face under the cursor, or,
+   * with nothing under it, the cell of the floor (y = 0) there. Null outside the schematic.
+   */
+  pickPlace(clientX: number, clientY: number): Cell | null {
+    const s = this.schematic;
+    if (!s) return null;
+    const hit = this.pick(clientX, clientY);
+    if (hit) {
+      if (hit.side < 0) return null;
+      const DX = [0, 0, 0, 0, -1, 1];
+      const DY = [-1, 1, 0, 0, 0, 0];
+      const DZ = [0, 0, -1, 1, 0, 0];
+      const c = { x: hit.x + DX[hit.side], y: hit.y + DY[hit.side], z: hit.z + DZ[hit.side] };
+      return c.x < 0 || c.y < 0 || c.z < 0 || c.x >= s.width || c.y >= s.height || c.z >= s.length ? null : c;
+    }
+    return this.pickFloor(clientX, clientY);
+  }
+
+  /** Whether the ray through a canvas point passes through the box of cells (both corners inclusive). */
+  rayHitsBox(
+    clientX: number,
+    clientY: number,
+    box: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number },
+  ): boolean {
+    const { o, d } = this.rayAt(clientX, clientY);
+    const min = [box.x0, box.y0, box.z0];
+    const max = [box.x1 + 1, box.y1 + 1, box.z1 + 1];
+    const origin = [o.x, o.y, o.z];
+    const dir = [d.x, d.y, d.z];
+    let t0 = -Infinity;
+    let t1 = Infinity;
+    for (let a = 0; a < 3; a++) {
+      if (Math.abs(dir[a]) < 1e-12) {
+        if (origin[a] < min[a] || origin[a] > max[a]) return false;
+      } else {
+        const ta = (min[a] - origin[a]) / dir[a];
+        const tb = (max[a] - origin[a]) / dir[a];
+        t0 = Math.max(t0, Math.min(ta, tb));
+        t1 = Math.min(t1, Math.max(ta, tb));
+      }
+    }
+    return t0 <= t1 && t1 >= 0;
+  }
+
+  /** Where the ray through a canvas point crosses the horizontal plane at height `y` (x and z in cells, fractional). */
+  pickPlaneAt(clientX: number, clientY: number, y: number): { x: number; z: number } | null {
+    const { o, d } = this.rayAt(clientX, clientY);
+    if (Math.abs(d.y) < 1e-9) return null;
+    const t = (y - o.y) / d.y;
+    return t < 0 ? null : { x: o.x + d.x * t, z: o.z + d.z * t };
+  }
+
+  private rayAt(clientX: number, clientY: number): { o: THREE.Vector3; d: THREE.Vector3 } {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    return { o: ray.ray.origin.clone(), d: ray.ray.direction.clone() };
+  }
+
+  /** The block under a canvas point, or the cell of the floor there: the editor selects empty places too. */
+  pickCell(clientX: number, clientY: number): Cell | null {
+    return this.pick(clientX, clientY) ?? this.pickFloor(clientX, clientY);
+  }
+
+  /** The cell of the floor (y = 0) under a canvas point; null outside the schematic or when the ray misses it. */
+  private pickFloor(clientX: number, clientY: number): Cell | null {
+    const s = this.schematic;
+    if (!s) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const o = ray.ray.origin;
+    const d = ray.ray.direction;
+    if (d.y >= -1e-9) return null;
+    const t = -o.y / d.y;
+    if (t < 0) return null;
+    const x = Math.floor(o.x + d.x * t);
+    const z = Math.floor(o.z + d.z * t);
+    return x < 0 || z < 0 || x >= s.width || z >= s.length ? null : { x, y: 0, z };
+  }
+
+  /**
+   * Shows a clip as a translucent ghost with its corner at the cell (the paste that follows the cursor); null — removes
+   * it. Giving the same clip again only moves it.
+   */
+  setPasteGhost(clip: Clip | null, at?: Cell): void {
+    if (clip !== this.ghostClip) {
+      if (this.pasteGroup) {
+        this.scene.remove(this.pasteGroup);
+        this.pasteGroup.traverse((o) => {
+          if (o instanceof THREE.InstancedMesh) o.dispose();
+          else if (o instanceof THREE.Mesh) o.geometry.dispose();
+        });
+        this.pasteGroup = undefined;
+      }
+      this.ghostClip = clip;
+      if (clip && this.materials) {
+        const m = this.materials;
+        const group = new THREE.Group();
+        const W = clip.width;
+        const L = clip.length;
+        const v: Voxels = {
+          id: (x, y, z) =>
+            x < 0 || y < 0 || z < 0 || x >= W || y >= clip.height || z >= L ? 0 : clip.blocks[(y * L + z) * W + x],
+          meta: (x, y, z) =>
+            x < 0 || y < 0 || z < 0 || x >= W || y >= clip.height || z >= L ? 0 : clip.data[(y * L + z) * W + x],
+        };
+        const out = meshRegion(v, { x0: 0, y0: 0, z0: 0, x1: W, y1: clip.height, z1: L });
+        for (const part of [out.solid, out.cutout, out.translucent]) {
+          if (part.indices.length === 0) continue;
+          const mesh = new THREE.Mesh(toGeometry(part), m.ghost);
+          mesh.renderOrder = 5;
+          mesh.matrixAutoUpdate = false;
+          group.add(mesh);
+        }
+        if (out.unknown.indices.length > 0) {
+          const mesh = new THREE.Mesh(toGeometry(out.unknown), m.ghostUnknown);
+          mesh.renderOrder = 5;
+          mesh.matrixAutoUpdate = false;
+          group.add(mesh);
+        }
+        if (out.models.length > 0) this.addModels(out.models, true, group);
+        const frame = makeMeasureBox({ x: 0, y: 0, z: 0 }, { x: W - 1, y: clip.height - 1, z: L - 1 });
+        group.add(frame);
+        this.pasteGroup = group;
+        this.scene.add(group);
+      }
+    }
+    if (this.pasteGroup) {
+      this.pasteGroup.visible = at !== undefined;
+      if (at) this.pasteGroup.position.set(at.x, at.y, at.z);
+    }
+    this.requestRender();
+  }
+
+  private pasteGroup?: THREE.Group;
+  private ghostClip: Clip | null = null;
 
   private outline(color: THREE.ColorRepresentation, size = 1.004): THREE.LineSegments {
     const geo = new THREE.EdgesGeometry(new THREE.BoxGeometry(size, size, size));

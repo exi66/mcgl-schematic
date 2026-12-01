@@ -12,3 +12,11 @@ export function itemInfo(id: number, meta: number): [string, string] | undefined
 export function hasOwnItem(id: number, meta: number): boolean {
   return meta !== 0 && `${id}:${meta}` in info;
 }
+
+/** Every item of the game's list as [id, meta, name], in the order of the list. */
+export function itemList(): [number, number, string][] {
+  return Object.entries(info).map(([key, [name]]) => {
+    const [id, meta] = key.split(':').map(Number);
+    return [id, meta, name];
+  });
+}

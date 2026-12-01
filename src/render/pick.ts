@@ -74,3 +74,48 @@ function entrySide(axis: number, step: number): number {
   if (axis === 1) return step > 0 ? 0 : 1;
   return step > 0 ? 2 : 3;
 }
+
+// ── Pure helpers on a ray (origin and direction in cells), used by the viewer's picking ────────────────────────
+
+type Vec3 = readonly [number, number, number];
+type Size = { width: number; height: number; length: number };
+
+/** Whether the ray passes through the box of cells (both corners inclusive). */
+export function rayHitsBox(
+  origin: Vec3,
+  dir: Vec3,
+  box: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number },
+): boolean {
+  const min = [box.x0, box.y0, box.z0];
+  const max = [box.x1 + 1, box.y1 + 1, box.z1 + 1];
+  let t0 = -Infinity;
+  let t1 = Infinity;
+  for (let a = 0; a < 3; a++) {
+    if (Math.abs(dir[a]) < 1e-12) {
+      if (origin[a] < min[a] || origin[a] > max[a]) return false;
+    } else {
+      const ta = (min[a] - origin[a]) / dir[a];
+      const tb = (max[a] - origin[a]) / dir[a];
+      t0 = Math.max(t0, Math.min(ta, tb));
+      t1 = Math.min(t1, Math.max(ta, tb));
+    }
+  }
+  return t0 <= t1 && t1 >= 0;
+}
+
+/** Where the ray crosses the horizontal plane at height `y` (x and z in cells, fractional); null if parallel or behind. */
+export function rayAtHeight(origin: Vec3, dir: Vec3, y: number): { x: number; z: number } | null {
+  if (Math.abs(dir[1]) < 1e-9) return null;
+  const t = (y - origin[1]) / dir[1];
+  return t < 0 ? null : { x: origin[0] + dir[0] * t, z: origin[2] + dir[2] * t };
+}
+
+/** The cell of the floor (y = 0) the ray hits; null outside the schematic or when it misses the floor. */
+export function floorCell(origin: Vec3, dir: Vec3, s: Size): { x: number; y: 0; z: number } | null {
+  if (dir[1] >= -1e-9) return null;
+  const t = -origin[1] / dir[1];
+  if (t < 0) return null;
+  const x = Math.floor(origin[0] + dir[0] * t);
+  const z = Math.floor(origin[2] + dir[2] * t);
+  return x < 0 || z < 0 || x >= s.width || z >= s.length ? null : { x, y: 0, z };
+}

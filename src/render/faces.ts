@@ -1,17 +1,12 @@
 // Block faces as the game client draws them: UVs from block bounds inside a 16-px tile, optional UV rotation
 // per face (used by pistons and tubes). Coordinates of UVs are atlas-relative (0..1, v grows downward).
 
+import type { Box } from '../schematic/box';
 import { tileX, tileY } from './atlas';
 import type { GeoBuilder } from './geometry';
 
-export interface Bounds {
-  x0: number;
-  y0: number;
-  z0: number;
-  x1: number;
-  y1: number;
-  z1: number;
-}
+/** A box in block coordinates (fractions of a block, 0…1): the same shape as the cell box of the editor. */
+export type Bounds = Box;
 
 export const FULL: Bounds = { x0: 0, y0: 0, z0: 0, x1: 1, y1: 1, z1: 1 };
 

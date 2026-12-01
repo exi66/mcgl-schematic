@@ -1,0 +1,180 @@
+import { all, topBottom, PARTICLESPRAY_MODELS, pistonTex, repeaterTex, def } from '../define';
+
+// ── 4.2 BAK ───────────────────────────────────────────────────────────────────
+def({
+  id: 42,
+  key: 'blockSteel',
+  name: 'Железный блок (ЖБ)',
+  group: 'bak',
+  render: 'cube',
+  tex: (_s, m) => 832 + m,
+  color: '#d8d8d8',
+});
+def({
+  id: 158,
+  key: 'superconductor',
+  name: 'Сверхпроводник',
+  group: 'bak',
+  render: 'superconductor',
+  tex: (_s, m) => (m >= 1 && m <= 3 ? 768 + m - 1 : 144),
+  opaque: false,
+  color: '#5b8bd6',
+});
+def({
+  id: 79,
+  key: 'ice',
+  name: 'Лёд',
+  group: 'bak',
+  render: 'cube',
+  tex: all(67),
+  opaque: false,
+  pass: 'translucent',
+  color: '#9cc3f5',
+});
+def({
+  id: 160,
+  key: 'terminal',
+  name: 'Терминал',
+  group: 'bak',
+  render: 'cube',
+  tex: topBottom(313, 314, 314),
+  color: '#4a6a7a',
+});
+def({
+  id: 159,
+  key: 'particlespray',
+  name: 'Источник частиц',
+  group: 'bak',
+  render: 'model',
+  tex: (s, m) => (m === 0 && (s === 0 || s === 1) ? 310 : 311),
+  opaque: false,
+  // Model by meta, as the client picks it (the tile entity type follows the meta). The meta is the type,
+  // not a direction, so these models are not rotated.
+  model: (m) => PARTICLESPRAY_MODELS[m],
+  color: '#7c5fb0',
+});
+def({ id: 132, key: 'nuclearStone', name: 'Уран', group: 'bak', render: 'cube', tex: all(282), color: '#53c043' });
+def({ id: 161, key: 'plutoniy', name: 'Плутоний', group: 'bak', render: 'cube', tex: all(500), color: '#3a3a3a' });
+def({
+  id: 226,
+  key: 'generator',
+  name: 'Генератор',
+  group: 'bak',
+  render: 'cube',
+  tex: topBottom(299, 300, 300),
+  color: '#8a6d3b',
+});
+def({
+  id: 55,
+  key: 'redstoneWire',
+  name: 'Провод (редстоун)',
+  group: 'bak',
+  render: 'redstoneWire',
+  tex: all(164),
+  opaque: false,
+  pass: 'cutout',
+  color: '#b01010',
+});
+def({
+  id: 137,
+  key: 'gate',
+  name: 'Шлюз',
+  group: 'bak',
+  render: 'cube',
+  tex: (s, m) => (s === 0 || s === 1 ? 283 : m > 0 ? 263 : 262),
+  color: '#6b8f4e',
+});
+def({
+  id: 230,
+  key: 'detector',
+  name: 'Детектор',
+  group: 'bak',
+  render: 'cube',
+  tex: (s, m) => (s === (m & 7) ? 316 : 315),
+  color: '#59606b',
+});
+def({
+  id: 33,
+  key: 'pistonBase',
+  name: 'Поршень',
+  group: 'bak',
+  render: 'piston',
+  tex: pistonTex(107),
+  opaque: false,
+  color: '#a08455',
+});
+def({
+  id: 29,
+  key: 'pistonStickyBase',
+  name: 'Липкий поршень',
+  group: 'bak',
+  render: 'piston',
+  tex: pistonTex(106),
+  opaque: false,
+  color: '#8aa055',
+});
+def({
+  id: 34,
+  key: 'pistonExtension',
+  name: 'Голова поршня',
+  group: 'bak',
+  render: 'none',
+  tex: all(107),
+  opaque: false,
+  color: '#a08455',
+});
+def({
+  id: 69,
+  key: 'lever',
+  name: 'Рычаг',
+  group: 'bak',
+  render: 'lever',
+  tex: all(96),
+  opaque: false,
+  pass: 'cutout',
+  color: '#6b5a3a',
+});
+def({
+  id: 93,
+  key: 'redstoneRepeater',
+  name: 'Повторитель',
+  group: 'bak',
+  render: 'repeater',
+  tex: repeaterTex(false),
+  opaque: false,
+  pass: 'cutout',
+  color: '#9c9c9c',
+});
+def({
+  id: 94,
+  key: 'redstoneRepeater',
+  name: 'Повторитель (включён)',
+  group: 'bak',
+  render: 'repeater',
+  tex: repeaterTex(true),
+  opaque: false,
+  pass: 'cutout',
+  color: '#c9a0a0',
+});
+def({
+  id: 75,
+  key: 'torchRedstone',
+  name: 'Красный факел (выкл.)',
+  group: 'bak',
+  render: 'torch',
+  tex: all(115),
+  opaque: false,
+  pass: 'cutout',
+  color: '#6e2a2a',
+});
+def({
+  id: 76,
+  key: 'torchRedstone',
+  name: 'Красный факел',
+  group: 'bak',
+  render: 'torch',
+  tex: all(99),
+  opaque: false,
+  pass: 'cutout',
+  color: '#e03030',
+});

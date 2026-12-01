@@ -13,6 +13,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "make:test-schematic": "tsx scripts/make-test-schematic.ts",
+    "make:blocks-doc": "tsx scripts/blocks-doc.ts",
     "build:icons": "tsx scripts/build-icons.ts",
     "predev": "pnpm build:icons",
     "prebuild": "pnpm build:icons"

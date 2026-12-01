@@ -2,8 +2,12 @@ import { Atom } from 'lucide-react';
 import i18next from 'i18next';
 import { lazy } from 'react';
 import type { Plugin } from '../api';
+import { registerPluginMessages } from '../sdk';
+import messagesRu from './messages.ru.json';
 
 // BAK import: a scheme of the LHCreator editor (mc.sinair.net) becomes a schematic of the collider (see convert.ts).
+
+registerPluginMessages('lhc', { ru: messagesRu });
 
 export const lhc: Plugin = {
   id: 'lhc',

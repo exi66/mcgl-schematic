@@ -7,3 +7,8 @@ export type { Task, TaskContext, TaskOptions, TaskResult, TaskState } from './ta
 export { Field, NumberField, Segmented } from './ui';
 export { createSession, usePluginSettings } from './storage';
 export type { Session } from './storage';
+export { registerPluginMessages } from './messages';
+export { PathOverlay, pathAt } from './overlay-kit';
+export type { Marker, PathOptions, PathPoint } from './overlay-kit';
+export { TimeSlider } from './TimeSlider';
+export { BlockSearchList, BlockChip } from '../../components/BlockSearchList';

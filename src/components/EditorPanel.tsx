@@ -16,13 +16,12 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react';
-import { type ReactNode, useDeferredValue, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { variantName } from '../blocks/pool';
 import type { EditorController, Tool } from '../editor/controller';
 import { boxSize } from '../schematic/box';
-import { searchPalette, type PaletteEntry } from '../editor/palette';
-import { BlockIcon } from './BlockIcon';
+import type { PaletteEntry } from '../editor/palette';
+import { BlockChip, BlockSearchList } from './BlockSearchList';
 import { FrameClose } from './Frame';
 import { Tip } from './Tip';
 import { Button } from '@/components/ui/button';
@@ -32,9 +31,6 @@ import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
-
-/** The most rows of the block list drawn at once (a search narrows it). */
-const MAX_ROWS = 250;
 
 const TOOLS: { tool: Tool; hotkey: string; icon: ReactNode }[] = [
   { tool: 'move', hotkey: 'V', icon: <Move /> },
@@ -94,24 +90,10 @@ function RangeRow({
   );
 }
 
-function BlockChip({ id, meta, className }: { id: number; meta: number; className?: string }) {
-  return (
-    <span className={cn('flex min-w-0 items-center gap-2', className)}>
-      <BlockIcon id={id} meta={meta} size={20} />
-      <span className="truncate">{variantName(id, meta)}</span>
-    </span>
-  );
-}
-
 /** The editor's panel on the right of the viewport: tools, the block in hand, the selection, history. */
 export function EditorPanel({ editor, onClose }: { editor: EditorController; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   useSyncExternalStore(editor.subscribe, editor.getSnapshot);
-  const [query, setQuery] = useState('');
-  const deferred = useDeferredValue(query);
-
-  const rows = searchPalette(deferred);
-  const shown = rows.slice(0, MAX_ROWS);
   const sel = editor.selection;
   const size = sel ? boxSize(sel) : null;
   const fmt = new Intl.NumberFormat(i18n.language);
@@ -195,43 +177,7 @@ export function EditorPanel({ editor, onClose }: { editor: EditorController; onC
               {editor.brush.id}:{editor.brush.meta}
             </span>
           </div>
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('editor.search')}
-            aria-label={t('editor.search')}
-            className="h-8 text-sm"
-          />
-          <ScrollArea className="h-44 border">
-            <ul className="p-0.5">
-              {shown.map((e) => {
-                const active = editor.brush.id === e.id && editor.brush.meta === e.meta;
-                return (
-                  <li key={`${e.id}:${e.meta}`}>
-                    <button
-                      type="button"
-                      onClick={() => pick(e)}
-                      className={cn(
-                        'flex w-full items-center justify-between gap-2 px-1.5 py-1 text-left text-xs hover:bg-muted',
-                        active && 'bg-primary/15',
-                      )}
-                    >
-                      <BlockChip id={e.id} meta={e.meta} />
-                      <span className="shrink-0 text-muted-foreground tabular-nums">
-                        {e.id}:{e.meta}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-              {rows.length === 0 && <li className="p-2 text-xs text-muted-foreground">{t('editor.nothingFound')}</li>}
-              {rows.length > shown.length && (
-                <li className="p-2 text-xs text-muted-foreground">
-                  {t('editor.moreRows', { count: rows.length - shown.length })}
-                </li>
-              )}
-            </ul>
-          </ScrollArea>
+          <BlockSearchList active={(e) => editor.brush.id === e.id && editor.brush.meta === e.meta} onPick={pick} />
         </Section>
 
         <Section title={t('editor.selection')}>

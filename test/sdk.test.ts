@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runTask } from '../src/plugins/sdk/tasks';
+import { PathOverlay, pathAt } from '../src/plugins/sdk/overlay-kit';
 import { SchematicBuilder } from '../src/plugins/sdk/builder';
 import { cropSchematic } from '../src/schematic/crop';
 import { blockIndex } from '../src/schematic/schematic';
@@ -75,5 +76,30 @@ describe('cropping and bytes', () => {
     const { name, root } = readNbt(await gunzip(bytes));
     expect(name).toBe('Schematic');
     expect(root.Width).toBe(1);
+  });
+});
+
+describe('PathOverlay', () => {
+  const points = [
+    { x: 0, y: 0, z: 0, t: 0 },
+    { x: 4, y: 0, z: 0, t: 2 },
+    { x: 4, y: 0, z: 6, t: 5 },
+  ];
+
+  it('finds the position at a time, clamped to the ends', () => {
+    expect(pathAt(points, -1)).toMatchObject({ index: 0, x: 0 });
+    expect(pathAt(points, 1)).toMatchObject({ index: 0, x: 2, z: 0 });
+    expect(pathAt(points, 3.5)).toMatchObject({ index: 1, x: 4, z: 3 });
+    expect(pathAt(points, 99)).toMatchObject({ index: 2, z: 6 });
+  });
+
+  it('draws the path up to the moment and moves the head', () => {
+    const o = new PathOverlay(points);
+    expect(o.duration).toBe(5);
+    o.setTime(3.5);
+    const line = o.object.children[0] as import('three').Line;
+    expect(line.geometry.drawRange.count).toBe(3); // two points passed + the head
+    expect(o.object.children[1].position.toArray()).toEqual([4.5, 0.5, 3.5]);
+    o.dispose();
   });
 });

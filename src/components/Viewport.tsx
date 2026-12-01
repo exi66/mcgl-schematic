@@ -9,20 +9,28 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { blockDef, blockDescription, blockName } from '../blocks/pool';
-import { boxGesture, grabGesture, type Gesture } from '../editor/gestures';
 import { TOOLS } from '../editor/tools';
 import type { Box } from '../schematic/box';
 import type { EditorController } from '../editor/controller';
 import type { Cell } from '../render/overlays';
 import { Viewer, type CameraPose, type DisplayState, type NavMode, type ViewState } from '../render/viewer';
 import { blockIndex, type Schematic } from '../schematic/schematic';
-import { BlockIcon } from './BlockIcon';
 import { Frame } from './Frame';
-import { Button } from '@/components/ui/button';
-import { Kbd } from '@/components/ui/kbd';
+import { useRafThrottle } from '@/hooks/use-raf-throttle';
+import { useViewportPointer } from './use-viewport-pointer';
+import {
+  ExploreHint,
+  HoverCard,
+  InfoCard,
+  MeasureCard,
+  hoverStyle,
+  type BlockAt,
+  type CardAction,
+} from './viewport-cards';
 import type { Object3D } from 'three';
 import type { MeasureBox } from '../plugins';
+
+export type { CardAction } from './viewport-cards';
 
 export interface ViewportHandle {
   fit(): void;
@@ -33,19 +41,6 @@ export interface ViewportHandle {
   setOverlay(key: string, object: Object3D | null): void;
   /** The blocks of a box were changed in the schematic (by the editor): redraws what they touch. */
   refresh(box: Box): void;
-}
-
-/** An action for the selected block, offered by a plugin (shown in the block card). */
-export interface CardAction {
-  key: string;
-  label: string;
-  icon?: ReactNode;
-  run: () => void;
-}
-
-interface BlockAt extends Cell {
-  id: number;
-  meta: number;
 }
 
 interface Props {
@@ -79,25 +74,6 @@ interface Props {
 
 const noSubscribe = () => () => {};
 const zero = () => 0;
-
-/** Calls fn at most once per animation frame with the latest arguments. */
-function useRafThrottle<A extends unknown[]>(fn: (...a: A) => void): (...a: A) => void {
-  const frame = useRef(0);
-  const args = useRef<A | null>(null);
-  const fnRef = useRef(fn);
-  useEffect(() => {
-    fnRef.current = fn;
-  });
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
-  return useCallback((...a: A) => {
-    args.current = a;
-    if (frame.current) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0;
-      if (args.current) fnRef.current(...args.current);
-    });
-  }, []);
-}
 
 export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
   {
@@ -137,8 +113,6 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
   const [measure, setMeasure] = useState<{ a: Cell; b: Cell } | null>(null);
   const [locked, setLocked] = useState(false);
   const [, setTick] = useState(0);
-  /** The press that is going on: where it started, whether it went further than a click, and its gesture. */
-  const drag = useRef<{ x: number; y: number; moved: boolean; gesture?: Gesture } | null>(null);
   // The editor: its state redraws the viewport; clicks go to it unless the user explores.
   const editVersion = useSyncExternalStore(editor ? editor.subscribe : noSubscribe, editor ? editor.getSnapshot : zero);
   const ed = editor && navMode !== 'explore' ? editor : null;
@@ -281,111 +255,20 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
     viewerRef.current?.setHover(null);
   }, [navMode]);
 
-  const hoverAt = useRafThrottle((clientX: number, clientY: number) => {
-    const v = viewerRef.current;
-    if (!v || !schematic || drag.current) return;
-    if (ed && (ed.paste || TOOLS[ed.tool].hover === 'place')) {
-      // The cell a block (or the paste) would go to.
-      const cell = v.pickPlace(clientX, clientY);
-      setHover(null);
-      if (ed.paste) {
-        pasteCell.current = cell;
-        v.setPasteGhost(ed.paste, cell ?? undefined);
-        v.setHover(null);
-      } else v.setHover(cell);
-      return;
-    }
-    const hit = v.pick(clientX, clientY);
-    if (!hit) {
-      setHover(null);
-      v.setHover(null);
-      return;
-    }
-    const rect = hostRef.current!.getBoundingClientRect();
-    setHover({ ...blockAt(hit), px: clientX - rect.left, py: clientY - rect.top });
-    v.setHover(hit);
+  const { onPointerDown, onPointerMove, onPointerUp, onLeave } = useViewportPointer({
+    viewerRef,
+    hostRef,
+    schematic,
+    ed,
+    navMode,
+    measureMode,
+    blockAt,
+    pasteCellRef: pasteCell,
+    onMeasureDone,
+    setHover,
+    setMeasure,
+    setSelected,
   });
-
-  /** The gesture follows the pointer, once a frame at most. */
-  const gestureMove = useRafThrottle((clientX: number, clientY: number) =>
-    drag.current?.gesture?.move(clientX, clientY),
-  );
-
-  const onPointerDown = (e: React.PointerEvent) => {
-    const v = viewerRef.current;
-    if (!v || !schematic || e.button !== 0 || navMode === 'explore') return;
-    drag.current = { x: e.clientX, y: e.clientY, moved: false };
-    // The move tool: grabbing the selected region drags it (anywhere else the mouse is the viewer's).
-    if (ed && !ed.paste && TOOLS[ed.tool].grabs && !e.shiftKey && !measureMode) {
-      const g = grabGesture(v, ed, schematic, e.clientX, e.clientY);
-      if (g) {
-        drag.current.gesture = g;
-        v.setControlsEnabled(false);
-        setHover(null);
-        v.setHover(null);
-        return;
-      }
-    }
-    // A box: the selection in the editor, the measurement otherwise.
-    if (!ed?.paste && (e.shiftKey || measureMode || (ed && TOOLS[ed.tool].selects))) {
-      const a = v.pickCell(e.clientX, e.clientY);
-      drag.current.gesture = boxGesture(v, a, {
-        onBox: ed ? undefined : (p, q) => setMeasure({ a: p, b: q }),
-        finish: (box) => {
-          // In the editor the box (or a clicked block, or nothing) is the selection.
-          if (ed) ed.setSelection(box);
-          if (box) onMeasureDone();
-        },
-      });
-      if (a) {
-        v.setControlsEnabled(false);
-        setHover(null);
-        v.setHover(null);
-      }
-    }
-  };
-
-  const onPointerMove = (e: React.PointerEvent) => {
-    const d = drag.current;
-    if (d) {
-      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) d.moved = true;
-      gestureMove(e.clientX, e.clientY);
-      return;
-    }
-    if (navMode !== 'explore') hoverAt(e.clientX, e.clientY);
-  };
-
-  const onPointerUp = (e: React.PointerEvent) => {
-    const v = viewerRef.current;
-    const d = drag.current;
-    drag.current = null;
-    if (!v || !d || !schematic) return;
-    v.setControlsEnabled(true);
-    if (d.gesture) {
-      d.gesture.up(d.moved);
-      return;
-    }
-    if (d.moved || navMode === 'explore') return;
-    const tool = ed ? TOOLS[ed.tool] : null;
-    if (ed && (ed.paste || tool?.click)) {
-      if (ed.paste) {
-        const cell = pasteCell.current ?? v.pickPlace(e.clientX, e.clientY);
-        if (cell) ed.commitPaste(cell.x, cell.y, cell.z);
-      } else tool?.click?.(ed, v, e.clientX, e.clientY);
-      setHover(null);
-      return;
-    }
-    // A click: select the block under the cursor.
-    const hit = v.pick(e.clientX, e.clientY);
-    const sel = hit ? blockAt(hit) : null;
-    setSelected(sel);
-    v.setSelected(sel);
-  };
-
-  const onLeave = useCallback(() => {
-    setHover(null);
-    viewerRef.current?.setHover(null);
-  }, []);
 
   // The measuring box: the editor's selection in the editor, the user's measurement otherwise.
   const shownMeasure =
@@ -496,171 +379,3 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
     </div>
   );
 });
-
-/** Controls hint shown in place of the toolbar while the explore mode holds the mouse (as in shulkr). */
-function ExploreHint({ flying }: { flying: boolean }) {
-  const { t } = useTranslation();
-  /** Keys of a hint (one key cap each) and what they do. */
-  const rows: { keys: string[]; label: string }[] = [
-    { keys: ['W', 'A', 'S', 'D'], label: flying ? t('explore.fly') : t('explore.walk') },
-    { keys: [t('explore.mouse')], label: t('explore.look') },
-    { keys: ['Space'], label: flying ? t('explore.up') : t('explore.jump') },
-    { keys: ['⇧'], label: flying ? t('explore.down') : t('explore.sneak') },
-    { keys: ['Space', 'Space'], label: flying ? t('explore.land') : t('explore.takeOff') },
-    { keys: ['W', 'W'], label: t('explore.sprint') },
-    ...(flying ? [{ keys: [t('explore.wheel')], label: t('explore.flySpeed') }] : []),
-    { keys: ['Esc'], label: t('explore.releaseMouse') },
-  ];
-  return (
-    <Frame
-      className="pointer-events-none absolute bottom-3 left-1/2 z-20 max-w-[calc(100%-24px)] -translate-x-1/2"
-      bodyClassName="px-4 py-2.5 text-xs"
-    >
-      <ul className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 lg:flex-nowrap lg:whitespace-nowrap">
-        {rows.map(({ keys, label }) => (
-          <li key={label} className="flex items-center gap-1.5">
-            <span className="flex gap-0.5">
-              {keys.map((k, i) => (
-                <Kbd key={i}>{k}</Kbd>
-              ))}
-            </span>
-            <span className="text-muted-foreground">{label}</span>
-          </li>
-        ))}
-      </ul>
-    </Frame>
-  );
-}
-
-/** `below`: the explore status line sits in the top-left corner, so the card goes under it. */
-function MeasureCard({
-  a,
-  b,
-  schematic,
-  onClose,
-  below,
-  extra,
-}: {
-  a: Cell;
-  b: Cell;
-  schematic: Schematic;
-  onClose: () => void;
-  below: boolean;
-  extra: ReactNode[];
-}) {
-  const { t, i18n } = useTranslation();
-  const x0 = Math.min(a.x, b.x),
-    x1 = Math.max(a.x, b.x);
-  const y0 = Math.min(a.y, b.y),
-    y1 = Math.max(a.y, b.y);
-  const z0 = Math.min(a.z, b.z),
-    z1 = Math.max(a.z, b.z);
-  const w = x1 - x0 + 1,
-    h = y1 - y0 + 1,
-    l = z1 - z0 + 1;
-  let inside = 0;
-  for (let y = y0; y <= y1; y++)
-    for (let z = z0; z <= z1; z++)
-      for (let x = x0; x <= x1; x++) if (schematic.blocks[blockIndex(schematic, x, y, z)] !== 0) inside++;
-  const fmt = new Intl.NumberFormat(i18n.language);
-  return (
-    <Frame
-      title={`${w} × ${h} × ${l}`}
-      onClose={onClose}
-      closeLabel={t('measure.close')}
-      className={`absolute left-3 z-10 w-56 max-sm:top-auto max-sm:bottom-16 max-sm:w-[calc(100%-1.5rem)] ${below ? 'top-12' : 'top-3'}`}
-      bodyClassName="p-3 text-sm"
-    >
-      <div className="text-xs text-muted-foreground">
-        {t('measure.cells', { count: w * h * l, formatted: fmt.format(w * h * l) })}
-      </div>
-      <div className="mt-3 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-        {t('measure.blocksInside')}
-      </div>
-      <div className="mt-0.5">{fmt.format(inside)}</div>
-      <div className="mt-2 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-        {t('measure.range')}
-      </div>
-      <div className="mt-0.5 text-xs">
-        {x0} {y0} {z0} → {x1} {y1} {z1}
-      </div>
-      {extra.length > 0 && <div className="mt-2 space-y-2 border-t pt-2 empty:hidden">{extra}</div>}
-    </Frame>
-  );
-}
-
-function hoverStyle(h: { px: number; py: number }): React.CSSProperties {
-  const left = Math.min(h.px + 16, (typeof window !== 'undefined' ? window.innerWidth : 1e4) - 320);
-  return { position: 'absolute', left: Math.max(8, left), top: h.py + 16 };
-}
-
-function HoverCard({ block, style }: { block: BlockAt; style?: React.CSSProperties }) {
-  const { t } = useTranslation();
-  return (
-    <Frame
-      className="pointer-events-none z-10 max-w-72"
-      style={style}
-      bodyClassName="flex items-center gap-2.5 px-3 py-2 text-xs"
-    >
-      <BlockIcon id={block.id} meta={block.meta} size={32} />
-      <div className="min-w-0 flex-1">
-        <div className="text-sm leading-5 font-medium">{blockName(block.id, block.meta)}</div>
-        <div className="leading-5 text-muted-foreground tabular-nums">
-          ID: {block.id}:{block.meta}
-        </div>
-        <div className="leading-5 text-muted-foreground tabular-nums">
-          {t('block.position', { x: block.x, y: block.y, z: block.z })}
-        </div>
-        {!blockDef(block.id) && <div className="mt-1 text-muted-foreground">{t('block.stubShort')}</div>}
-      </div>
-    </Frame>
-  );
-}
-
-function InfoCard({
-  block,
-  actions,
-  extra,
-  onClose,
-}: {
-  block: BlockAt;
-  actions: CardAction[];
-  extra: ReactNode[];
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const desc = blockDescription(block.id, block.meta);
-  return (
-    <Frame
-      title={blockName(block.id, block.meta)}
-      onClose={onClose}
-      closeLabel={t('block.deselect')}
-      bodyClassName="p-3 text-xs"
-    >
-      <div className="flex items-center gap-2.5">
-        <BlockIcon id={block.id} meta={block.meta} size={32} />
-        <div className="min-w-0 flex-1">
-          <div className="leading-5 text-muted-foreground tabular-nums">
-            ID: {block.id}:{block.meta}
-          </div>
-          <div className="leading-5 text-muted-foreground tabular-nums">
-            {t('block.position', { x: block.x, y: block.y, z: block.z })}
-          </div>
-        </div>
-      </div>
-      {desc && <div className="mt-2 leading-relaxed text-muted-foreground">{desc}</div>}
-      {!blockDef(block.id) && <div className="mt-2 text-muted-foreground">{t('block.stubLong')}</div>}
-      {actions.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {actions.map((a) => (
-            <Button key={a.key} variant="outline" size="xs" onClick={a.run}>
-              {a.icon}
-              {a.label}
-            </Button>
-          ))}
-        </div>
-      )}
-      {extra.length > 0 && <div className="mt-3 space-y-2 border-t pt-2 empty:hidden">{extra}</div>}
-    </Frame>
-  );
-}

@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { BLOCKS, MODEL_NAMES, variantKey } from '../blocks/pool';
 import type { Clip } from '../editor/clip';
+import type { Box } from '../schematic/box';
+import { SIDE_DX, SIDE_DY, SIDE_DZ } from './sides';
 import type { Schematic } from '../schematic/schematic';
 import { ExploreControls } from './explore';
 import type { GeoArrays } from './geometry';
@@ -1030,7 +1032,7 @@ export class Viewer {
    * The blocks of a box (cells, both corners inclusive) were changed in the schematic: re-meshes the chunks around it
    * (a block shapes its neighbours) and the models. Cheap compared with a rebuild of everything.
    */
-  refreshBox(box: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }): void {
+  refreshBox(box: Box): void {
     const s = this.schematic;
     if (!s || !this.state || !this.materials) return;
     const { vis, hasGhost } = this.computeVisibility();
@@ -1129,10 +1131,7 @@ export class Viewer {
     const hit = this.pick(clientX, clientY);
     if (hit) {
       if (hit.side < 0) return null;
-      const DX = [0, 0, 0, 0, -1, 1];
-      const DY = [-1, 1, 0, 0, 0, 0];
-      const DZ = [0, 0, -1, 1, 0, 0];
-      const c = { x: hit.x + DX[hit.side], y: hit.y + DY[hit.side], z: hit.z + DZ[hit.side] };
+      const c = { x: hit.x + SIDE_DX[hit.side], y: hit.y + SIDE_DY[hit.side], z: hit.z + SIDE_DZ[hit.side] };
       return c.x < 0 || c.y < 0 || c.z < 0 || c.x >= s.width || c.y >= s.height || c.z >= s.length ? null : c;
     }
     return this.pickFloor(clientX, clientY);

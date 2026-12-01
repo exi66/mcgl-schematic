@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  boxOf,
   copyBox,
   fillChanges,
   mirrorClip,
@@ -10,7 +9,9 @@ import {
   turnClip,
   type Clip,
 } from '../src/editor/clip';
+import { boxOf } from '../src/schematic/box';
 import { EditorController } from '../src/editor/controller';
+import { editorKey } from '../src/editor/keys';
 import { EditHistory } from '../src/editor/history';
 import { transformMeta } from '../src/editor/meta';
 import { blankLike, blockIndex, type Schematic } from '../src/schematic/schematic';
@@ -232,5 +233,27 @@ describe('moving the selection', () => {
     const { ed } = setup();
     expect(ed.moveSelection(0, 0, 0)).toBe(false);
     expect(ed.history.canUndo).toBe(false);
+  });
+});
+
+describe('editor keys', () => {
+  const key = (code: string, mods: { ctrlKey?: boolean; shiftKey?: boolean } = {}) => ({
+    code,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    ...mods,
+  });
+
+  it('switch tools, select all, undo, and ignore the rest', () => {
+    const ed = new EditorController();
+    ed.attach(schematic(3, 3, 3));
+    expect(editorKey(ed, key('KeyB'))).toBe(true);
+    expect(ed.tool).toBe('place');
+    expect(editorKey(ed, key('KeyA', { ctrlKey: true }))).toBe(true);
+    expect(ed.selection).toEqual({ x0: 0, y0: 0, z0: 0, x1: 2, y1: 2, z1: 2 });
+    expect(editorKey(ed, key('Escape'))).toBe(true);
+    expect(ed.selection).toBeNull();
+    expect(editorKey(ed, key('KeyJ'))).toBe(false);
   });
 });

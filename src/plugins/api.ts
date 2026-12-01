@@ -1,12 +1,10 @@
 // Plugin contract. A plugin adds tools on top of the schematic: actions for a selected block, a panel opened by
 // an action, its own 3D layer in the scene, and its own content in the app's windows (see `slots`). Plugins are added with registerPlugin() (./registry.ts, re-exported by ./index.ts); built-in ones are registered in ./index.ts.
 //
-// Planned first plugin: BAK particle — "Запустить частицу" on a terminal (160): checks the assembly, finds the
-// particle source, flies the particle
-// and draws its path, laps, uranium cost, speed and reaction or the reason it died.
 
 import type { ComponentType, ReactNode } from 'react';
 import type { Object3D } from 'three';
+import type { Box } from '../schematic/box';
 import type { Schematic } from '../schematic/schematic';
 
 /** A block of the schematic: position (schematic coordinates), id and metadata. */
@@ -25,6 +23,13 @@ export interface PluginHost {
   block(x: number, y: number, z: number): { id: number; meta: number };
   /** Shows, replaces or clears (null) this plugin's 3D layer in the scene. */
   setOverlay(object: Object3D | null): void;
+  /**
+   * The open schematic as a .schematic file (gzipped NBT), as it is now, edits included; null when none is open. For
+   * handing it to a service or saving it.
+   */
+  schematicBytes(): Promise<Uint8Array | null>;
+  /** The selected region (the measuring box) as a .schematic file of its own; null when nothing is selected. */
+  selectionBytes(): Promise<Uint8Array | null>;
 }
 
 /** An action offered in the card of the selected block. */
@@ -43,8 +48,16 @@ export interface PluginWindowHost {
   /** Shows, replaces or clears (null) this plugin's 3D layer in the scene (needs an open schematic). */
   setOverlay(object: Object3D | null): void;
   /**
+   * The open schematic as a .schematic file (gzipped NBT), as it is now, edits included; null when none is open. For
+   * handing it to a service or saving it.
+   */
+  schematicBytes(): Promise<Uint8Array | null>;
+  /** The selected region (the measuring box) as a .schematic file of its own; null when nothing is selected. */
+  selectionBytes(): Promise<Uint8Array | null>;
+  /**
    * Opens a schematic the plugin made in the viewer (replacing the open one); `name` is what the title shows. The app
-   * makes it an empty schematic with the plugin's blocks put on it as an edit: unsaved, and undoable in the editor.
+   * makes it an empty schematic with the plugin's blocks put on it as an edit: unsaved, and undoable in the editor. On a
+   * phone the plugin's window gives way to the schematic (it covers the screen).
    */
   openSchematic(schematic: Schematic, name: string): void;
 }
@@ -75,14 +88,7 @@ export interface PluginPanelProps {
 }
 
 /** The measured box (inclusive cell bounds, schematic coordinates). */
-export interface MeasureBox {
-  x0: number;
-  y0: number;
-  z0: number;
-  x1: number;
-  y1: number;
-  z1: number;
-}
+export type MeasureBox = Box;
 
 /** The slice as the app shows it. `value` is the 0-based cut position along `axis`. */
 export interface SliceInfo {

@@ -20,7 +20,7 @@ import { type ReactNode, useDeferredValue, useState, useSyncExternalStore } from
 import { useTranslation } from 'react-i18next';
 import { variantName } from '../blocks/pool';
 import type { EditorController, Tool } from '../editor/controller';
-import { boxSize } from '../editor/clip';
+import { boxSize } from '../schematic/box';
 import { searchPalette, type PaletteEntry } from '../editor/palette';
 import { BlockIcon } from './BlockIcon';
 import { FrameClose } from './Frame';

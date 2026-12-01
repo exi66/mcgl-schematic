@@ -1,7 +1,8 @@
 // Undo and redo: every edit is a list of changed cells that is applied, and later reverted or applied again, as one
 // step. Steps are kept as typed arrays (9 bytes a cell) and the oldest are dropped when they take too much.
 import type { Schematic } from '../schematic/schematic';
-import { changesBox, type Box, type Change } from './clip';
+import type { Box } from '../schematic/box';
+import { changesBox, type Change } from './clip';
 
 interface Step {
   index: Int32Array;

@@ -1,11 +1,10 @@
 import { Link2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { variantName } from '../../blocks/pool';
-import { BlockIcon } from '../../components/BlockIcon';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { PluginWindowProps } from '../api';
+import { BlockCounts, runTask } from '../sdk';
 import { buildBak, type Built } from './convert';
 import { LhcError, parseScheme, schemeCode, schemeFetchUrl, SITE, type LhcScheme } from './scheme';
 
@@ -24,14 +23,13 @@ function read(text: string): { scheme: LhcScheme; built: Built } | { error: stri
   }
 }
 
-export function LhcWindow({ host, onClose }: PluginWindowProps) {
-  const { t, i18n } = useTranslation();
+export function LhcWindow({ host }: PluginWindowProps) {
+  const { t } = useTranslation();
   const [link, setLink] = useState('');
   /** What the site answered. */
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const fmt = new Intl.NumberFormat(i18n.language);
 
   const code = schemeCode(link);
   const result = useMemo(() => read(text), [text]);
@@ -43,24 +41,23 @@ export function LhcWindow({ host, onClose }: PluginWindowProps) {
     setLoading(true);
     setFailed(false);
     setText('');
-    try {
-      const response = await fetch(schemeFetchUrl(code));
-      setText(await response.text());
-    } catch {
-      setFailed(true);
-    } finally {
-      setLoading(false);
-    }
+    const task = runTask(
+      async ({ signal }) => {
+        const response = await fetch(schemeFetchUrl(code), { signal });
+        return response.text();
+      },
+      { timeout: 20_000 },
+    );
+    const r = await task.result;
+    if (r.ok) setText(r.value);
+    else if (r.state !== 'cancelled') setFailed(true);
+    setLoading(false);
   };
 
   const create = () => {
     if (!ok) return;
     host.openSchematic(ok.built.schematic, `${ok.scheme.name ?? t('lhc.defaultName')}.schematic`);
-    // On a phone the window covers the screen: it gives way to the schematic it has made.
-    if (window.matchMedia('(max-width: 639px)').matches) onClose();
   };
-
-  const counts = ok ? [...ok.built.stats.counts].sort((a, b) => b[1] - a[1]) : [];
 
   return (
     <div className="space-y-4 p-4">
@@ -102,17 +99,7 @@ export function LhcWindow({ host, onClose }: PluginWindowProps) {
               height: ok.built.schematic.height,
             })}
           </p>
-          <ul className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-            {counts.map(([id, n]) => (
-              <li key={id} className="flex items-center justify-between gap-2">
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <BlockIcon id={id} meta={0} size={16} />
-                  <span className="truncate">{variantName(id, 0)}</span>
-                </span>
-                <span className="tabular-nums">{fmt.format(n)}</span>
-              </li>
-            ))}
-          </ul>
+          <BlockCounts counts={ok.built.stats.counts} />
           {ok.built.stats.skipped + ok.scheme.widgets > 0 && (
             <p className="text-xs text-muted-foreground">
               {t('lhc.skipped', { blocks: ok.built.stats.skipped, labels: ok.scheme.widgets })}

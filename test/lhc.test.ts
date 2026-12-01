@@ -98,7 +98,7 @@ describe('building the schematic', () => {
     const b = buildBak(scheme([0, 0, 5, 1]));
     expect(column(b, 0, 0, 0, 0)).toEqual([0, 158, 226, 158, 0]);
     expect(b.stats.conflicts).toBe(1);
-    expect(b.stats.counts.get(138)).toBeUndefined();
+    expect(b.stats.counts.get('138:1')).toBeUndefined();
   });
 
   it('builds a real piece of a scheme without conflicts, and the counts match the blocks', () => {

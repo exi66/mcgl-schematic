@@ -35,7 +35,6 @@ import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { DisplayState, NavMode } from '../render/viewer';
 import { Frame } from './Frame';
-import { PluginsMenu, type PluginButton } from './PluginsMenu';
 import { Tip } from './Tip';
 
 /** Background presets (as in shulkr). */
@@ -327,9 +326,6 @@ export function Toolbar({
   onSelectPack,
   onUploadPack,
   onDeletePack,
-  pluginButtons,
-  openPlugin,
-  onPlugin,
 }: {
   navMode: NavMode;
   onNavMode: (m: NavMode) => void;
@@ -356,10 +352,7 @@ export function Toolbar({
   onUploadPack: (file: File) => void;
   onDeletePack: (id: string) => void;
   /** Plugins that have a window: one toolbar button each. */
-  pluginButtons: PluginButton[];
   /** The plugin whose window is open. */
-  openPlugin: string | null;
-  onPlugin: (id: string) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -391,9 +384,6 @@ export function Toolbar({
           <PencilRuler />
         </Toggle>
       </Tip>
-      {pluginButtons.length > 0 && (
-        <PluginsMenu bar toolClass={toolClass} plugins={pluginButtons} openPlugin={openPlugin} onPlugin={onPlugin} />
-      )}
       <Popover>
         <Tip content={t('toolbar.display')}>
           <PopoverTrigger

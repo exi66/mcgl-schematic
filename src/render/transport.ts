@@ -5,15 +5,13 @@
 
 /* eslint-disable */
 import type { Voxels } from './mesher';
+import { SIDE_DX as DX, SIDE_DY as DY, SIDE_DZ as DZ } from './sides';
 import { faceBottom, faceNegX, faceNegZ, facePosX, facePosZ, faceTop, SHADE, type Bounds, type UvRot } from './faces';
 import type { GeoBuilder } from './geometry';
 
 export const TRANSPORT_PIPE = 212;
 export const TRANSPORT_NODE = 209;
 
-const DX = [0, 0, 0, 0, -1, 1];
-const DY = [-1, 1, 0, 0, 0, 0];
-const DZ = [0, 0, -1, 1, 0, 0];
 /** Steel block texture: the pipe frame rods. */
 const STEEL = 497;
 

@@ -1,17 +1,8 @@
 // A piece of a schematic (the clipboard) and the operations on regions: copy, paste, fill, replace, turn, mirror.
 // Everything here is pure: operations return a list of changes (`Change`), the history applies them.
+import { boxSize, clampBox, type Box } from '../schematic/box';
 import { blockIndex, type Schematic } from '../schematic/schematic';
 import { transformMeta } from './meta';
-
-/** A box of cells, both corners inclusive. */
-export interface Box {
-  x0: number;
-  y0: number;
-  z0: number;
-  x1: number;
-  y1: number;
-  z1: number;
-}
 
 /** Blocks of a copied region, indexed like a schematic: (y * length + z) * width + x. */
 export interface Clip {
@@ -30,42 +21,6 @@ export interface Change {
   oldId: number;
   oldMeta: number;
 }
-
-/** A box from two corner cells in any order. */
-export function boxOf(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): Box {
-  return {
-    x0: Math.min(a.x, b.x),
-    y0: Math.min(a.y, b.y),
-    z0: Math.min(a.z, b.z),
-    x1: Math.max(a.x, b.x),
-    y1: Math.max(a.y, b.y),
-    z1: Math.max(a.z, b.z),
-  };
-}
-
-export const wholeBox = (s: Pick<Schematic, 'width' | 'height' | 'length'>): Box => ({
-  x0: 0,
-  y0: 0,
-  z0: 0,
-  x1: s.width - 1,
-  y1: s.height - 1,
-  z1: s.length - 1,
-});
-
-/** The box cut to the schematic; null when nothing of it is inside. */
-export function clampBox(s: Pick<Schematic, 'width' | 'height' | 'length'>, b: Box): Box | null {
-  const c = {
-    x0: Math.max(0, b.x0),
-    y0: Math.max(0, b.y0),
-    z0: Math.max(0, b.z0),
-    x1: Math.min(s.width - 1, b.x1),
-    y1: Math.min(s.height - 1, b.y1),
-    z1: Math.min(s.length - 1, b.z1),
-  };
-  return c.x0 > c.x1 || c.y0 > c.y1 || c.z0 > c.z1 ? null : c;
-}
-
-export const boxSize = (b: Box) => ({ w: b.x1 - b.x0 + 1, h: b.y1 - b.y0 + 1, l: b.z1 - b.z0 + 1 });
 
 const clipIndex = (c: Pick<Clip, 'width' | 'length'>, x: number, y: number, z: number) =>
   (y * c.length + z) * c.width + x;

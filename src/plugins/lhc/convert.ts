@@ -1,5 +1,6 @@
 import i18next from 'i18next';
 import type { Schematic } from '../../schematic/schematic';
+import { SchematicBuilder } from '../sdk';
 import { LhcError, type LhcScheme } from './scheme';
 
 // The plan of the editor becomes a schematic five blocks high. The plan is the particle layer (Y = 2); the editor draws a
@@ -62,8 +63,8 @@ const LAYER_BLOCKS: [editorId: number, gameId: number][] = [
 ];
 
 export interface BuildStats {
-  /** Blocks of the schematic by game id. */
-  counts: Map<number, number>;
+  /** Blocks of the schematic, "id:meta" → count. */
+  counts: Map<string, number>;
   /** Entries left out: the editor's other blocks (cobblestone, obsidian, nuclear synthesizer) and unknown ids. */
   skipped: number;
   /** Places where two blocks wanted one cell; the one of the layer or the pipe won. */
@@ -105,25 +106,9 @@ export function buildBak(scheme: LhcScheme): Built {
   if (cells.size === 0) throw new LhcError(i18next.t('lhc.errors.empty'));
   const width = maxX - minX + 1;
   const length = maxY - minY + 1;
-  const blocks = new Uint8Array(width * HEIGHT * length);
-  const data = new Uint8Array(blocks.length);
-  const rank = new Uint8Array(blocks.length);
-  const counts = new Map<number, number>();
-  let conflicts = 0;
-
-  const put = (x: number, y: number, z: number, game: number, r: number, meta = 0) => {
-    const i = (y * length + z) * width + x;
-    if (blocks[i] === game && data[i] === meta) return;
-    if (blocks[i] !== 0) {
-      conflicts++;
-      if (rank[i] >= r) return;
-      counts.set(blocks[i], (counts.get(blocks[i]) ?? 1) - 1);
-    }
-    blocks[i] = game;
-    data[i] = meta;
-    rank[i] = r;
-    counts.set(game, (counts.get(game) ?? 0) + 1);
-  };
+  const b = new SchematicBuilder(width, HEIGHT, length);
+  const put = (x: number, y: number, z: number, game: number, rank: number, meta = 0) =>
+    b.put(x, y, z, game, meta, rank);
 
   for (const [key, ids] of cells) {
     const [px, py] = key.split(',').map(Number);
@@ -145,16 +130,9 @@ export function buildBak(scheme: LhcScheme): Built {
       for (const d of iceAt) put(x, LAYER + d, z, GAME.ice, RANK.ice);
     }
   }
-  for (const [id, n] of counts) if (n <= 0) counts.delete(id);
 
-  const schematic: Schematic = {
-    width,
-    height: HEIGHT,
-    length,
-    blocks,
-    data,
-    tileEntities: [],
-    warnings: [],
+  return {
+    schematic: b.build(),
+    stats: { counts: b.counts(), skipped, conflicts: b.conflicts, width, length },
   };
-  return { schematic, stats: { counts, skipped, conflicts, width, length } };
 }

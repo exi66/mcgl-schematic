@@ -1,10 +1,9 @@
 // The state and the actions of the editor: the tool, the block in hand, the selection, the clipboard, the paste that
 // follows the cursor, the history. No UI here: the viewport, the panel and the hotkeys call it, and subscribe to it
 // (useSyncExternalStore) to redraw. Every change of the schematic goes through the history as one step.
+import { boxOf, clampBox, wholeBox, type Box } from '../schematic/box';
 import { blockIndex, type Schematic } from '../schematic/schematic';
 import {
-  boxOf,
-  clampBox,
   copyBox,
   fillChanges,
   mirrorClip,
@@ -12,8 +11,6 @@ import {
   placeChanges,
   transformRegionChanges,
   turnClip,
-  wholeBox,
-  type Box,
   type Change,
   type Clip,
 } from './clip';

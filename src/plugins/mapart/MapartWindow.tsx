@@ -3,7 +3,6 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { cn } from '@/lib/utils';
-import { useStored } from '@/hooks/use-stored';
 import { Tip } from '@/components/Tip';
 import {
   Attachment,
@@ -15,11 +14,10 @@ import {
   AttachmentTitle,
 } from '@/components/ui/attachment';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Toggle } from '@/components/ui/toggle';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { canPickFile, pickImageFile } from '../../app/pick-file';
 import type { PluginWindowProps } from '../api';
+import { Field, NumberField, Segmented, usePluginSettings } from '../sdk';
 import { buildSchematic } from './build';
 import { EMPTY_CELL, PaletteSet, convert, previewPixels, type ConvertOptions } from './convert';
 import { PalettePicker } from './PalettePicker';
@@ -53,93 +51,9 @@ const DEFAULT_SETTINGS: Settings = {
 /** Preview width in px; a smaller map is drawn at the largest whole number of pixels per block that fits. */
 const PREVIEW_WIDTH = 440;
 
-const seg = 'h-8 px-2.5 text-xs aria-pressed:bg-primary aria-pressed:text-primary-foreground';
-
-function Segmented<T extends string>({
-  value,
-  options,
-  onChange,
-  label,
-}: {
-  value: T;
-  options: { value: T; label: string }[];
-  onChange: (v: T) => void;
-  label: string;
-}) {
-  return (
-    <ToggleGroup
-      value={[value]}
-      onValueChange={(v) => {
-        if (v[0]) onChange(v[0] as T);
-      }}
-      aria-label={label}
-    >
-      {options.map((o) => (
-        <ToggleGroupItem key={o.value} value={o.value} className={seg}>
-          {o.label}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1">
-      <div className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">{label}</div>
-      {children}
-    </div>
-  );
-}
-
-/**
- * A whole number field, centred, that lets you clear it while typing and commits only valid values. With
- * `placeholder`, an empty field means 0 (and 0 is shown as the placeholder).
- */
-function NumberField({
-  value,
-  min,
-  max,
-  onChange,
-  label,
-  placeholder,
-}: {
-  value: number;
-  min: number;
-  max: number;
-  onChange: (v: number) => void;
-  label: string;
-  placeholder?: string;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  return (
-    <Input
-      type="number"
-      inputMode="numeric"
-      min={min}
-      max={max}
-      value={draft ?? (placeholder !== undefined && value === 0 ? '' : String(value))}
-      placeholder={placeholder}
-      aria-label={label}
-      className="h-8 w-24 text-center text-xs tabular-nums md:text-xs"
-      onChange={(e) => {
-        const text = e.target.value;
-        setDraft(text);
-        if (text === '') {
-          if (placeholder !== undefined) onChange(0);
-          return;
-        }
-        const v = Math.round(Number(text));
-        if (v >= min && v <= max) onChange(v);
-      }}
-      onBlur={() => setDraft(null)}
-    />
-  );
-}
-
-export function MapartWindow({ host, onClose }: PluginWindowProps) {
+export function MapartWindow({ host }: PluginWindowProps) {
   const { t, i18n } = useTranslation();
-  const [settings, setSettings] = useStored('mapart', DEFAULT_SETTINGS, { schema: SETTINGS });
+  const [settings, setSettings] = usePluginSettings('mapart', DEFAULT_SETTINGS, SETTINGS);
   const patch = useCallback((p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p })), [setSettings]);
   // The picture and the size outlive the window: closing and opening it again brings them back.
   const { picture, size, keepAspect } = useSession();
@@ -238,8 +152,6 @@ export function MapartWindow({ host, onClose }: PluginWindowProps) {
     if (!result || !picture) return;
     const built = buildSchematic(result, (color) => blockOf(job.enabled[color]));
     host.openSchematic(built.schematic, `${picture.name}.schematic`);
-    // On a phone the window covers the screen: it gives way to the map it has made.
-    if (window.matchMedia('(max-width: 639px)').matches) onClose();
   };
 
   const setWidth = (width: number) => {

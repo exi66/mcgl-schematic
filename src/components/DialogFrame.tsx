@@ -1,6 +1,7 @@
 import type { ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { FRAME_BAR, FRAME_TITLE, FrameClose } from './Frame';
 
@@ -39,10 +40,12 @@ export function DialogFrame({
         <DialogTitle className={cn(FRAME_TITLE, 'leading-normal tracking-normal normal-case')}>{title}</DialogTitle>
         <DialogClose render={<FrameClose label={t('dialog.close')} />} />
       </div>
-      <div className={cn('min-h-0 flex-1 overflow-y-auto p-4', bodyClassName)}>
-        {description && <DialogDescription className="mb-4">{description}</DialogDescription>}
-        {children}
-      </div>
+      <ScrollArea className="min-h-0 flex-1 *:data-[slot=scroll-area-viewport]:max-h-[inherit]">
+        <div className={cn('p-4', bodyClassName)}>
+          {description && <DialogDescription className="mb-4">{description}</DialogDescription>}
+          {children}
+        </div>
+      </ScrollArea>
     </DialogContent>
   );
 }

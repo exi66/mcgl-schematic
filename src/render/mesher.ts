@@ -1,6 +1,7 @@
 // Builds block geometry for a voxel grid, following how the game client renders each block kind.
 // Pure TS (no three.js) so it can run in a worker and be tested.
 
+import { SIDE_DX as DX, SIDE_DY as DY, SIDE_DZ as DZ } from './sides';
 import { BLOCKS, ELECTRIC_CONNECT, REDSTONE_PROVIDERS, TUBE_CONNECT, type BlockDef, type Side } from '../blocks/pool';
 import { tileX, tileY } from './atlas';
 import {
@@ -311,10 +312,6 @@ interface Ctx {
   cutout: GeoBuilder;
   translucent: GeoBuilder;
 }
-
-const DX = [0, 0, 0, 0, -1, 1];
-const DY = [-1, 1, 0, 0, 0, 0];
-const DZ = [0, 0, -1, 1, 0, 0];
 
 /** Default shouldSideBeRendered: inset faces always, otherwise only next to a non-opaque block. */
 function sideVisible(v: Voxels, x: number, y: number, z: number, s: number, b: Bounds, selfId: number): boolean {

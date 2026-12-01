@@ -15,5 +15,30 @@
         "varsIgnorePattern": "^_"
       }
     ]
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/plugins/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/render/**",
+                  "**/editor/**",
+                  "**/App",
+                  "**/App.tsx",
+                  "**/components/Viewport*",
+                  "**/components/EditorPanel*"
+                ],
+                "message": "Plugins reach the app only through the host (api.ts) and the SDK (sdk/)."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

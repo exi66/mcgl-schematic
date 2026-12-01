@@ -57,9 +57,9 @@ browser (Playwright): `?url=./examples/all-blocks.schematic`, the dev build expo
 ## Layout
 
 ```
-src/schematic/   NBT reader/writer, .schematic parsing and writing (write.ts, gzip) (pure TS)
+src/schematic/   NBT reader/writer, .schematic parsing and writing (write.ts, gzip), box.ts (Box and its helpers), crop.ts (pure TS)
 src/editor/      the editor, no UI: clip.ts (regions: copy, paste, fill, turn, mirror → lists of `Change`), history.ts
-                 (undo/redo steps), meta.ts (metas of facing blocks when turned/mirrored), palette.ts (what can be put),
+                 (undo/redo steps), meta.ts (metas of facing blocks when turned/mirrored), palette.ts (what can be put), tools.ts (per tool: cursor, hover, drag, click),
                  controller.ts (`EditorController`: tool, block in hand, selection, clipboard, paste; subscribed to by React)
 src/blocks/      pool.ts — block table (id → render kind, textures, model, pass); iteminfo — game names
 src/render/      mesher.ts (geometry per block kind), faces.ts (client face/UV code), model.ts (XML models),
@@ -71,7 +71,8 @@ src/components/  our React components: Toolbar, Viewport, SlicePanel, BlockList,
 src/lib/         utils.ts cn(); app.ts APP_NAME; i18n.ts; storage.ts + standard-schema.ts (settings storage)
 src/hooks/       use-stored.ts (settings), use-dark-theme.ts (theme + link override)
 src/messages/    ru.json — UI strings
-src/plugins/     plugin contract (api.ts) and registry (registry.ts: registerPlugin(), usePlugins(); index.ts registers the built-in ones): block-card actions, a panel, a 3D layer,
+src/plugins/     plugin contract (api.ts), sdk/ (what plugins build on: SchematicBuilder, runTask, BlockCounts, Field/Segmented/NumberField)
+                 and registry (registry.ts: registerPlugin(), usePlugins(); index.ts registers the built-in ones): block-card actions, a panel, a 3D layer,
                  `slots` (own content in the block card, measure card, slice panel, block list), a `Window`
                  (floating, opened from the plugins menu; works without a schematic and can open one with
                  `host.openSchematic`). mapart/ — picture → map plugin: colors.json (the game's minimap colour table),
@@ -116,6 +117,7 @@ After a change to the pool update the block's row in `BLOCKS.md` (hand-kept tabl
   the shared `i18nextLng` and never writes it. `src/messages/en.json` is an empty placeholder, so only Russian is
   offered for now; filling it in (every key of ru.json, see `test/messages.test.ts`) enables English — then add a
   language toggle that calls `setLanguage()`.
+- Plugin SDK (`src/plugins/sdk`): plugins import the app only through `api.ts` and `sdk/` (oxlint `no-restricted-imports` forbids render/, editor/, App). `SchematicBuilder` (ranked puts, conflict count, block counts), `runTask` (abort, timeout, progress, one error shape; never throws), `BlockCounts`, UI controls. The host also gives `schematicBytes()` / `selectionBytes()` (gzip .schematic of the whole thing / the editor selection) and closes the plugin window on a phone after `openSchematic`.
 - Plugins (`src/plugins/api.ts`) get the schematic and their own scene layer through `PluginHost` (a window — through
   `PluginWindowHost`, which also works without a schematic); they never touch the viewer or React state directly.
 - Floating windows and panels: everything that floats over the page uses `Frame` (src/components/Frame.tsx): a plugin

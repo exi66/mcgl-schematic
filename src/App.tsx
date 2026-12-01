@@ -1,5 +1,5 @@
 import { Download, FolderOpen, Moon, PanelLeftClose, PanelLeftOpen, Sun } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { loadFromFile, loadFromUrl } from './app/load';
 import { downloadSchematic } from './app/save';
@@ -29,7 +29,10 @@ import {
   type PluginWindowHost,
 } from './plugins';
 import { blankLike, blockIndex } from './schematic/schematic';
-import { EditorController, type Tool } from './editor/controller';
+import { cropSchematic } from './schematic/crop';
+import { schematicBytes } from './schematic/write';
+import { EditorController } from './editor/controller';
+import { editorKey } from './editor/keys';
 import { EditorPanel } from './components/EditorPanel';
 import { Tip } from './components/Tip';
 import { cn } from '@/lib/utils';
@@ -81,6 +84,17 @@ const isTyping = (e: KeyboardEvent) => {
   const t = e.target as HTMLElement | null;
   return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 };
+
+/** The file bytes a plugin may ask for: the whole schematic, and the selected region of it. */
+function bytesOf(schematic: Schematic | null, editor: EditorController) {
+  return {
+    schematicBytes: async () => (schematic ? schematicBytes(schematic) : null),
+    selectionBytes: async () => {
+      const part = schematic && editor.selection ? cropSchematic(schematic, editor.selection) : null;
+      return part ? schematicBytes(part) : null;
+    },
+  };
+}
 
 export default function App() {
   const { t, i18n } = useTranslation();
@@ -423,50 +437,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e) || e.altKey) return;
       if (navMode === 'explore' && document.pointerLockElement !== null) return;
-      const ctrl = e.ctrlKey || e.metaKey;
-      let done = false;
-      if (ctrl) {
-        if (e.code === 'KeyZ') done = e.shiftKey ? editor.redo() || true : editor.undo() || true;
-        else if (e.code === 'KeyY') done = editor.redo() || true;
-        else if (e.code === 'KeyC') done = editor.copy() || true;
-        else if (e.code === 'KeyX') done = editor.cut() || true;
-        else if (e.code === 'KeyV') done = editor.startPaste() || true;
-        else if (e.code === 'KeyA') {
-          editor.selectAll();
-          done = true;
-        }
-      } else if (e.code === 'Delete' || e.code === 'Backspace') {
-        done = editor.clearSelection() || editor.selection !== null;
-      } else if (e.code === 'Escape') {
-        if (editor.cancelPaste()) done = true;
-        else if (editor.selection) {
-          editor.setSelection(null);
-          done = true;
-        }
-      } else if (e.code.startsWith('Arrow') || e.code === 'PageUp' || e.code === 'PageDown') {
-        // Arrows move the selected region (as on the plan: up is −Z), PageUp / PageDown — up and down.
-        const step = e.shiftKey ? 10 : 1;
-        const d = {
-          ArrowLeft: [-1, 0, 0],
-          ArrowRight: [1, 0, 0],
-          ArrowUp: [0, 0, -1],
-          ArrowDown: [0, 0, 1],
-          PageUp: [0, 1, 0],
-          PageDown: [0, -1, 0],
-        }[e.code];
-        if (d && editor.selection) done = editor.moveSelection(d[0] * step, d[1] * step, d[2] * step) || true;
-      } else if (e.shiftKey && (e.code === 'KeyQ' || e.code === 'KeyE')) {
-        const q = e.code === 'KeyE' ? 1 : -1;
-        if (editor.paste) editor.turnPaste(q);
-        else editor.turnSelection(q);
-        done = true;
-      } else if (
-        !e.shiftKey &&
-        (e.code === 'KeyV' || e.code === 'KeyS' || e.code === 'KeyB' || e.code === 'KeyX' || e.code === 'KeyP')
-      ) {
-        editor.setTool({ KeyV: 'move', KeyS: 'select', KeyB: 'place', KeyX: 'erase', KeyP: 'pipette' }[e.code] as Tool);
-        done = true;
-      }
+      const done = editorKey(editor, e);
       if (!done) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -510,8 +481,9 @@ export default function App() {
           return { id: schematic.blocks[i], meta: schematic.data[i] };
         },
         setOverlay: (object) => setPluginOverlay(plugin.id, object),
+        ...bytesOf(schematic, editor),
       },
-    [schematic, setPluginOverlay],
+    [schematic, setPluginOverlay, editor],
   );
 
   /** A plugin's window works with or without a schematic, and can open one. */
@@ -520,6 +492,7 @@ export default function App() {
       schematic,
       block: (x, y, z) => makeHost(plugin)?.block(x, y, z) ?? { id: 0, meta: 0 },
       setOverlay: (object) => setPluginOverlay(plugin.id, object),
+      ...bytesOf(schematic, editor),
       // What a plugin makes is made like anything else: an empty schematic, then its blocks put on it as one edit of the
       // editor's history. So it is unsaved for the same reason (an edit), and Ctrl+Z takes the plugin's blocks away.
       openSchematic: (s, name) =>
@@ -528,6 +501,11 @@ export default function App() {
           editor.attach(blank);
           editor.putBlocks(s);
           void open(async () => blank, { name, unsaved: editor.history.canUndo });
+          // On a phone the window covers the screen: it gives way to the schematic the plugin has made.
+          if (window.matchMedia('(max-width: 639px)').matches) {
+            setPluginWindow(null);
+            setPluginOverlay(plugin.id, null);
+          }
         }),
     }),
     [schematic, makeHost, open, guard, setPluginOverlay, editor],
@@ -822,9 +800,6 @@ export default function App() {
                         onSelectPack={setActivePackId}
                         onUploadPack={(f) => void handleUploadPack(f)}
                         onDeletePack={(id) => void handleDeletePack(id)}
-                        pluginButtons={pluginButtons}
-                        openPlugin={pluginWindow}
-                        onPlugin={togglePluginWindow}
                       />
                     </div>
                   </>
@@ -837,10 +812,12 @@ export default function App() {
                     options={windowPlugin.windowOptions}
                     onClose={() => togglePluginWindow(windowPlugin.id)}
                   >
-                    <windowPlugin.Window
-                      host={makeWindowHost(windowPlugin)}
-                      onClose={() => togglePluginWindow(windowPlugin.id)}
-                    />
+                    <Suspense fallback={<div className="p-4 text-xs text-muted-foreground">…</div>}>
+                      <windowPlugin.Window
+                        host={makeWindowHost(windowPlugin)}
+                        onClose={() => togglePluginWindow(windowPlugin.id)}
+                      />
+                    </Suspense>
                   </PluginWindow>
                 )}
                 {pluginRun && pluginRun.plugin.Panel && makeHost(pluginRun.plugin) && (

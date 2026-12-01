@@ -76,10 +76,10 @@ export function HotkeysDialog({ open, onOpenChange }: { open: boolean; onOpenCha
       <DialogFrame
         title={t('hotkeys.title')}
         description={<Trans i18nKey="hotkeys.reopen" components={{ kbd: <Kbd /> }} />}
-        className="sm:max-w-190"
+        className="sm:max-w-190 lg:max-w-280"
         bodyClassName="p-5"
       >
-        <div className="grid gap-x-10 gap-y-7 sm:grid-cols-2">
+        <div className="grid gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">
           {sections(t).map(([title, rows]) => (
             <section key={title}>
               <h3 className="mb-3 border-b pb-1.5 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">

@@ -10,7 +10,9 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { blockDef, blockDescription, blockName } from '../blocks/pool';
-import { boxOf, copyBox, type Box, type Clip } from '../editor/clip';
+import { TOOLS } from '../editor/tools';
+import { copyBox, type Clip } from '../editor/clip';
+import { boxOf, type Box } from '../schematic/box';
 import type { EditorController } from '../editor/controller';
 import type { Cell } from '../render/overlays';
 import { Viewer, type CameraPose, type DisplayState, type NavMode, type ViewState } from '../render/viewer';
@@ -290,7 +292,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
   const hoverAt = useRafThrottle((clientX: number, clientY: number) => {
     const v = viewerRef.current;
     if (!v || !schematic || drag.current) return;
-    if (ed && (ed.paste || ed.tool === 'place')) {
+    if (ed && (ed.paste || TOOLS[ed.tool].hover === 'place')) {
       // The cell a block (or the paste) would go to.
       const cell = v.pickPlace(clientX, clientY);
       setHover(null);
@@ -345,7 +347,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
     const v = viewerRef.current;
     if (!v || !schematic || e.button !== 0 || navMode === 'explore') return;
     // The move tool: grabbing the selected region drags it (anywhere else the mouse is the viewer's).
-    if (ed && !ed.paste && ed.tool === 'move' && !e.shiftKey && !measureMode && ed.selection) {
+    if (ed && !ed.paste && TOOLS[ed.tool].grabs && !e.shiftKey && !measureMode && ed.selection) {
       const box = ed.selection;
       if (v.rayHitsBox(e.clientX, e.clientY, box)) {
         const planeY = (box.y0 + box.y1 + 1) / 2;
@@ -367,7 +369,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
         }
       }
     }
-    const measuring = !ed?.paste && (e.shiftKey || measureMode || ed?.tool === 'select');
+    const measuring = !ed?.paste && (e.shiftKey || measureMode || !!(ed && TOOLS[ed.tool].selects));
     drag.current = { x: e.clientX, y: e.clientY, measuring, moved: false };
     if (measuring) {
       const hit = v.pickCell(e.clientX, e.clientY);
@@ -412,18 +414,12 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
       return;
     }
     if (d.moved || navMode === 'explore') return;
-    if (ed && (ed.paste || ed.tool !== 'move')) {
+    const tool = ed ? TOOLS[ed.tool] : null;
+    if (ed && (ed.paste || tool?.click)) {
       if (ed.paste) {
         const cell = pasteCell.current ?? v.pickPlace(e.clientX, e.clientY);
         if (cell) ed.commitPaste(cell.x, cell.y, cell.z);
-      } else if (ed.tool === 'place') {
-        const cell = v.pickPlace(e.clientX, e.clientY);
-        if (cell) ed.place(cell.x, cell.y, cell.z);
-      } else {
-        const hit = v.pick(e.clientX, e.clientY);
-        if (hit && ed.tool === 'erase') ed.erase(hit.x, hit.y, hit.z);
-        else if (hit && ed.tool === 'pipette') ed.pipette(hit.x, hit.y, hit.z);
-      }
+      } else tool?.click?.(ed, v, e.clientX, e.clientY);
       setHover(null);
       return;
     }
@@ -460,9 +456,9 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
       <div
         ref={hostRef}
         className={
-          (measureMode || ed?.tool === 'select') && !explore
+          (measureMode || (ed && TOOLS[ed.tool].selects)) && !explore
             ? 'absolute inset-0 cursor-crosshair'
-            : ed && ed.tool !== 'move'
+            : ed && TOOLS[ed.tool].cursor === 'cell'
               ? 'absolute inset-0 cursor-cell'
               : 'absolute inset-0'
         }

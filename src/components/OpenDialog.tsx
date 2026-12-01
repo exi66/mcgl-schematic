@@ -1,5 +1,5 @@
 import { FileUp, Link2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { canPickFile, pickSchematicFile } from '../app/pick-file';
 import { cn } from '@/lib/utils';
@@ -32,10 +32,6 @@ export function OpenDialog({
   const [url, setUrl] = useState('');
   const [over, setOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!open) setOver(false);
-  }, [open]);
 
   const pick = (f: File | null | undefined) => {
     if (!f) return;
@@ -113,7 +109,7 @@ export function OpenDialog({
           }}
           className={cn(
             'flex w-full flex-col items-center gap-2 border-2 border-dashed px-4 py-8 text-center transition-colors',
-            over ? 'border-primary bg-primary/10' : 'hover:border-foreground/30 hover:bg-muted/50',
+            over && open ? 'border-primary bg-primary/10' : 'hover:border-foreground/30 hover:bg-muted/50',
           )}
         >
           <FileUp className="size-7 text-muted-foreground" />

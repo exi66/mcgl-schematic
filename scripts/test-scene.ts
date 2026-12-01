@@ -5,7 +5,7 @@
 import { BLOCKS, type BlockDef } from '../src/blocks/pool';
 
 /** Ids outside the pool, drawn as stubs. */
-export const UNKNOWN_IDS = [1, 7, 250];
+export const UNKNOWN_IDS = [36, 175, 240];
 
 /** Metadata variants worth showing for a block. */
 export function variants(d: BlockDef): number[] {
@@ -16,6 +16,9 @@ export function variants(d: BlockDef): number[] {
     case 140: // large bush: lower/upper half × kind
       return range(0, 5);
     case 17: // log: wood kind × axis
+    case 145: // palm trunk, sakura trunk: the same
+
+    case 186:
       return range(0, 11);
     case 217: // quartz: block, chiseled, pillars
       return range(0, 4);
@@ -38,6 +41,11 @@ export function variants(d: BlockDef): number[] {
     case 146: // palm leaves: layers, bamboo
       return [0, 1, 2, 3, 4, 8];
     case 233: // diagonal half-block: every orientation
+    case 234:
+    case 235:
+    case 236:
+    case 237:
+    case 238:
       return range(0, 15);
     case 59: // wheat: growth stages
       return range(0, 7);
@@ -50,6 +58,19 @@ export function variants(d: BlockDef): number[] {
     case 107: // fence gate: direction × open
       return range(0, 7);
     case 53: // stairs: direction, upside down, post
+    case 67:
+    case 108:
+    case 109:
+    case 162:
+    case 163:
+    case 164:
+    case 165:
+    case 168:
+    case 207:
+    case 218:
+    case 222:
+    case 249:
+    case 255:
       return range(0, 11);
     case 138: // lamp: attachment side
     case 230: // detector: front side
@@ -126,7 +147,94 @@ export function variants(d: BlockDef): number[] {
     case 155:
       return range(0, 7);
     case 137:
+    case 101: // iron bars
       return [0, 1];
+    case 149: // sphere, cylinder, pyramid, cone
+    case 127: // beam joint: bar, joint
+      return range(0, 3);
+    case 126: // beam: along Z, X, upright
+      return range(0, 2);
+    case 134: // active LCD pixel: colours
+      return range(0, 15);
+    case 63: // standing signs: the turns
+      return [0, 2, 4, 6, 8, 10, 12, 14];
+    case 68: // wall signs: sides
+      return range(2, 5);
+    case 139: // bamboo: the axes
+      return [0, 4, 8];
+    case 6: // saplings
+      return [0, 1, 2, 3, 4, 8, 9, 10, 11, 12, 13, 14];
+    case 37: // flowers
+      return range(0, 5);
+    case 85: // fences: kinds, a bare pole, chains
+      return range(0, 11);
+    case 189: // decor: table, chair, coffee table, jar, flask
+      return range(0, 4);
+    case 208: // nether wart: stages
+      return range(0, 3);
+    case 220: // tomato bush: stages
+      return range(0, 8);
+    case 253: // coloured glass panes
+      return range(0, 15);
+    case 1: // stone and its eight kinds
+      return range(0, 8);
+    case 5: // planks: oak and the other woods
+    case 43: // double slab, slabs: the materials
+    case 44:
+    case 99:
+      return range(0, 14);
+    case 15: // iron ore and the ores next to it
+      return range(0, 3);
+    case 20: // glass
+      return range(0, 5);
+    case 24: // sandstone
+    case 118: // stone brick
+      return range(0, 7);
+    case 35: // wool, glass, concrete, carpet, slabs, leaves of colour: one colour per meta
+    case 95:
+    case 121:
+    case 122:
+    case 154:
+    case 181:
+    case 182:
+    case 191:
+    case 219:
+      return range(0, 15);
+    case 45: // brick: the colour multiplier
+      return range(0, 16);
+    case 80: // snow block, marble, silverfish block
+    case 125:
+    case 150:
+      return range(0, 2);
+    case 86: // pumpkins: the face on each side
+    case 91:
+      return range(0, 3);
+    case 92: // cake: whole and eaten
+      return [0, 2, 4, 6];
+    case 60: // farmland: dry and wet
+    case 110:
+    case 120:
+    case 148:
+      return [0, 1];
+    case 117: // mushroom blocks: the cap grid and the stem
+    case 119:
+      return range(0, 10);
+    case 136: // impulse: digits
+      return range(0, 9);
+    case 176: // statue pedestal: four materials
+      return [0, 4, 8, 12];
+    case 195: // emerald block
+      return range(0, 8);
+    case 210: // leaves of colour (low 3 bits)
+      return range(0, 7);
+    case 225: // limestone
+      return range(0, 4);
+    case 229: // energy field: the colours
+      return range(0, 13);
+    case 239: // straw
+      return [0, ...range(4, 12)];
+    case 242: // creeper head: four kinds × four turns
+      return range(0, 15);
     default:
       return d.render === 'fluid' ? [0, 1, 3, 5, 7, 8] : [0];
   }
@@ -146,7 +254,7 @@ export function buildTestScene(): Scene {
   // The catalog is split into panels side by side and the demos get a panel of their own, so the scene is close to
   // a square instead of one long strip.
   const PANEL = 2 + 2 * 12;
-  const catalogPanels = 2;
+  const catalogPanels = 4;
   const rowsPerPanel = Math.ceil(catalogRows / catalogPanels);
   const width = PANEL * (catalogPanels + 1);
   const height = 5; // the bottom layer is a temporary floor, cut off at the end
@@ -319,6 +427,12 @@ export function buildTestScene(): Scene {
   set(18, 1, z + 4, 17);
   set(19, 1, z + 4, 197, 3);
   set(20, 1, z + 4, 215);
+  // A cone of three stacked blocks, a beam joint between solid blocks and beams.
+  for (let k = 0; k < 3; k++) set(22, 1 + k, z + 6, 149, 3);
+  set(18, 1, z + 6, 127, 1);
+  set(19, 1, z + 6, 126, 1);
+  set(18, 2, z + 6, 127, 1);
+  set(17, 1, z + 6, 4);
 
   // Drop the bottom layer: the viewer draws its own floor grid.
   const layer = width * length;

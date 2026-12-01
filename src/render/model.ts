@@ -655,6 +655,8 @@ function shadeFor(p: V3[]): [number, number, number] {
 
 /** Model rotation around Y (degrees) by block metadata, as the client applies it. */
 export function modelRotationDeg(meta: number): number {
+  // 100 + n: a turn by n sixteenths of a full circle (standing signs).
+  if (meta >= 100) return -((meta - 100) * 22.5);
   switch (meta) {
     case 2:
       return -180;

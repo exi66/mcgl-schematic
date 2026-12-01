@@ -103,8 +103,7 @@ After a change to the pool update the block's row in `BLOCKS.md` (hand-kept tabl
   = −Z, right = +X, down = +Z).
 - Blocks without tile entity data (schematics exported by the game have none) are drawn as the client draws
   them without it; connections that the client stores there (transport pipes) are derived from neighbours.
-- UI: shadcn (preset `b5KtPvff6`) + `@exi/theme`: radius 0, Geist Mono everywhere, brand primary; keyboard focus
-  via the global `:focus-visible` rule for our own elements.
+- UI: shadcn `@exi/theme`.
 - Settings: `useStored(key, init, { schema, override })` → localStorage `mcgl-schematic:<key>`; always pass a zod
   schema. The theme is `useDarkTheme` → localStorage `theme` = `light | dark` (plain string, the starter's format,
   shared by all projects on the domain; the old `theme-dark` is migrated once). Link parameters (`list`, `theme`)

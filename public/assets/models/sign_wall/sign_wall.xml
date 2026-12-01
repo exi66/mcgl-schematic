@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<model name="sign_wall" texwidth="64" texheight="32" nocullface="true" standartlighting="false">
+    <node id="0" name="board">
+        <position x="0" y="0.5208" z="-0.4375"/>
+        <offset x="0" y="0" z="0"/>
+        <scale x="0.666667" y="0.666667" z="0.666667"/>
+        <orientation w="1" x="0" y="0" z="0"/>
+        <size x="24" y="12" z="2"/>
+        <unwrap mode="1">
+            <num0 x="2" y="2" transform="0"/>
+            <num1 x="28" y="2" transform="0"/>
+            <num2 x="26" y="2" transform="0"/>
+            <num3 x="26" y="0" transform="0"/>
+            <num4 x="0" y="2" transform="0"/>
+            <num5 x="2" y="0" transform="0"/>
+        </unwrap>
+    </node>
+</model>

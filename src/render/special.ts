@@ -287,7 +287,16 @@ export function drawFire(
   let var13 = var8 / 512.0;
   let var15 = (var8 + 15.99) / 512.0;
   let var17 = 1.4;
-  if (!opaque(v.id(x, y - 1, z)) && !burns(v.id(x, y - 1, z))) {
+  // The client lets a fire with no support go out; in a schematic it stays, and with nothing to cling to (no floor and no
+  // burning neighbour) it is drawn standing, as on the ground.
+  const clings = [
+    [-1, 0, 0],
+    [1, 0, 0],
+    [0, 0, -1],
+    [0, 0, 1],
+    [0, 1, 0],
+  ].some(([dx, dy, dz]) => burns(v.id(x + dx, y + dy, z + dz)));
+  if (!opaque(v.id(x, y - 1, z)) && !burns(v.id(x, y - 1, z)) && clings) {
     let var55 = 0.2;
     let var19 = 0.0625;
     if (((x + y + z) & 1) === 1) {
@@ -1129,16 +1138,173 @@ const FLAMMABLE = new Set([
 ]);
 const burns = (id: number): boolean => FLAMMABLE.has(id);
 
-/** Cactus (render type 13): full-size top and bottom, sides pulled in by 1/16. */
+/**
+ * Cactus (render type 13): the top and bottom are the faces of the block's bounds, the sides are those faces pulled
+ * in by 1/16. The cactus has the whole block as bounds; the pot a block less 1/16 on every side.
+ */
 export function drawCactus(
   g: GeoBuilder,
   x: number,
   y: number,
   z: number,
-  slot: number,
+  tex: (side: number) => number,
   visible: (side: number) => boolean,
+  b: Bounds = FULL,
 ): void {
-  const tex = (s: number) => (s === 1 ? slot - 1 : s === 0 ? slot + 1 : slot);
-  drawBox(g, x, y, z, FULL, tex, (s) => s < 2 && visible(s));
-  drawBox(g, x, y, z, box(0.0625, 0, 0.0625, 0.9375, 1, 0.9375), tex, (s) => s >= 2 && visible(s));
+  drawBox(g, x, y, z, b, tex, (s) => s < 2 && visible(s));
+  // Each side face keeps the extent of the bounds and moves inwards by 1/16.
+  const p = 0.0625;
+  const moved = [
+    box(b.x0, b.y0, b.z0 + p, b.x1, b.y1, b.z1),
+    box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1 - p),
+    box(b.x0 + p, b.y0, b.z0, b.x1, b.y1, b.z1),
+    box(b.x0, b.y0, b.z0, b.x1 - p, b.y1, b.z1),
+  ];
+  for (let s = 2; s < 6; s++) drawBox(g, x, y, z, moved[s - 2], tex, (side) => side === s && visible(s));
+}
+
+// ── Sphere block 149 (render type 31): a sphere, a cylinder, a pyramid, a cone of stacked cylinders ─────────────────
+// Ports of the client's three solid-of-revolution routines. The client draws them with its own texture coordinates
+// (a few texels of the tile, even from the neighbouring slot); they are kept as they are. Every face is emitted for
+// both sides, as the client draws these without culling.
+
+const SEGMENTS = 24;
+
+function quadBoth(
+  g: GeoBuilder,
+  a: [number, number, number, number, number],
+  b: [number, number, number, number, number],
+  c: [number, number, number, number, number],
+  d: [number, number, number, number, number],
+): void {
+  for (const p of [a, b, c, d]) g.vertex(...p);
+  for (const p of [d, c, b, a]) g.vertex(...p);
+}
+
+/** A triangle fan around `centre`, as quads with the last corner repeated. */
+function fanBoth(
+  g: GeoBuilder,
+  centre: [number, number, number, number, number],
+  ring: [number, number, number, number, number][],
+): void {
+  for (let i = 0; i + 1 < ring.length; i++) quadBoth(g, centre, ring[i], ring[i + 1], ring[i + 1]);
+}
+
+/** A sphere of radius 0.5 in the middle of the block. */
+export function drawSphere(g: GeoBuilder, x: number, y: number, z: number, slot: number): void {
+  g.color(1, 1, 1);
+  const n = SEGMENTS;
+  const half = n / 2;
+  const u0 = tileX(slot) / 512;
+  const v0 = tileY(slot) / 512;
+  const cx = x + 0.5;
+  const cy = y + 0.5;
+  const cz = z + 0.5;
+  for (let i = 0; i < n; i++) {
+    const lat0 = Math.PI * (-0.5 + i / n);
+    const lat1 = Math.PI * (-0.5 + (i + 1) / n);
+    const strip = (j: number): [[number, number, number, number, number], [number, number, number, number, number]] => {
+      const a = (Math.PI * 2 * (j - 1)) / n;
+      const k = j < half ? j : n - j;
+      const u = k / n / 16 + u0;
+      const v = i / n / 32 + v0;
+      const r = 0.5;
+      return [
+        [cx + Math.cos(a) * r * Math.cos(lat0), cy + Math.sin(lat0) * r, cz + Math.sin(a) * r * Math.cos(lat0), u, v],
+        [
+          cx + Math.cos(a) * r * Math.cos(lat1),
+          cy + Math.sin(lat1) * r,
+          cz + Math.sin(a) * r * Math.cos(lat1),
+          u,
+          v + 1 / 32 / n,
+        ],
+      ];
+    };
+    for (let j = 0; j < n; j++) {
+      const [t0, b0] = strip(j);
+      const [t1, b1] = strip(j + 1);
+      quadBoth(g, t0, b0, b1, t1);
+    }
+  }
+}
+
+/**
+ * A cylinder (or a cone frustum) one block high with the given radii; `caps`: 1 draws the top, 2 the bottom. The
+ * client takes the side strip from the slot before `slot` for x (and the zigzag of u between 3/64 and 4/64).
+ */
+export function drawCylinder(
+  g: GeoBuilder,
+  x: number,
+  y: number,
+  z: number,
+  rBottom: number,
+  rTop: number,
+  slot: number,
+  caps: number,
+): void {
+  g.color(1, 1, 1);
+  const n = SEGMENTS;
+  const cx = x + 0.5;
+  const cy = y + 0.5;
+  const cz = z + 0.5;
+  const sx = tileX(slot - 1) / 512;
+  const sy = tileY(slot) / 512;
+  const cos = (j: number) => Math.cos((Math.PI * 2 * j) / n);
+  const sin = (j: number) => Math.sin((Math.PI * 2 * j) / n);
+  let u = 3 / 64;
+  let du = 1 / 64 / 4;
+  const cols: [[number, number, number, number, number], [number, number, number, number, number]][] = [];
+  for (let j = 0; j <= n; j++) {
+    cols.push([
+      [cx + rBottom * cos(j), cy - 0.5, cz + rBottom * sin(j), u + sx, sy],
+      [cx + rTop * cos(j), cy + 0.5, cz + rTop * sin(j), u + sx, 1 / 32 + sy],
+    ]);
+    u += du;
+    if (u > 4 / 64 || u < 3 / 64) {
+      u -= du;
+      du = -du;
+      u += du;
+    }
+  }
+  for (let j = 0; j < n; j++) quadBoth(g, cols[j][0], cols[j][1], cols[j + 1][1], cols[j + 1][0]);
+  const cu = tileX(slot) / 512;
+  const capU = (1 / 32 + cu) / 32;
+  if (caps & 1) {
+    const ring: [number, number, number, number, number][] = [];
+    for (let j = n; j >= 0; j--) ring.push([cx + rTop * cos(j), cy + 0.5, cz + rTop * sin(j), capU, 1 / 32 + sy]);
+    fanBoth(g, [cx, cy + 0.5, cz, cu, sy], ring);
+  }
+  if (caps & 2) {
+    const ring: [number, number, number, number, number][] = [];
+    for (let j = 0; j <= n; j++) ring.push([cx + rBottom * cos(j), cy - 0.5, cz + rBottom * sin(j), capU, 1 / 32 + sy]);
+    fanBoth(g, [cx, cy - 0.5, cz, cu, sy], ring);
+  }
+}
+
+/** A square pyramid: the apex above the middle, the base on the bottom of the block (a full bottom face). */
+export function drawPyramid(g: GeoBuilder, x: number, y: number, z: number, slot: number): void {
+  g.color(1, 1, 1);
+  const u0 = tileX(slot) / 512;
+  const v0 = tileY(slot) / 512;
+  const cx = x + 0.5;
+  const cy = y + 0.5;
+  const cz = z + 0.5;
+  const apex: [number, number, number, number, number] = [cx, cy + 0.5, cz, 0.5 / 32 + u0, v0];
+  const base: [number, number, number, number, number][] = [
+    [cx - 0.5, cy - 0.5, cz + 0.5, u0, 1 / 32 + v0],
+    [cx + 0.5, cy - 0.5, cz + 0.5, 1 / 32 + u0, 1 / 32 + v0],
+    [cx + 0.5, cy - 0.5, cz - 0.5, u0, 1 / 32 + v0],
+    [cx - 0.5, cy - 0.5, cz - 0.5, 1 / 32 + u0, 1 / 32 + v0],
+  ];
+  fanBoth(g, apex, [...base, base[0]]);
+  // The bottom: the standard face.
+  const U = tileX(slot);
+  const V = tileY(slot);
+  quadBoth(
+    g,
+    [x, y, z + 1, U / 512, (V + 15.99) / 512],
+    [x, y, z, U / 512, V / 512],
+    [x + 1, y, z, (U + 15.99) / 512, V / 512],
+    [x + 1, y, z + 1, (U + 15.99) / 512, (V + 15.99) / 512],
+  );
 }

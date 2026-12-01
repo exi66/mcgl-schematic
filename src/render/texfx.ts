@@ -385,7 +385,7 @@ export function readTile(img: AtlasPixels, slot: number): Uint8ClampedArray {
 
 /** All effects of the client, in its registration order. */
 /** Top-left slots of all animated tiles, in the order of createEffects (also the order of fx-icons.png). */
-export const FX_SLOTS = [205, 269, 237, 301, 270, 302, 500, 496, 501, 14, 206, 238, 502, 838] as const;
+export const FX_SLOTS = [205, 269, 237, 301, 270, 302, 500, 496, 501, 14, 206, 238, 502, 838, 31, 47] as const;
 
 /** Ticks run to make the icon frames: ends on the last frame of the 32-frame portal cycle. */
 export const ICON_TICKS = 32 * 8 - 1;

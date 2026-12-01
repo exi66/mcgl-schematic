@@ -65,7 +65,9 @@ function useRafThrottle<A extends unknown[]>(fn: (...a: A) => void): (...a: A) =
   const frame = useRef(0);
   const args = useRef<A | null>(null);
   const fnRef = useRef(fn);
-  fnRef.current = fn;
+  useEffect(() => {
+    fnRef.current = fn;
+  });
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
   return useCallback((...a: A) => {
     args.current = a;
@@ -105,6 +107,8 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
   }, [onPose]);
   const hostRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
+  /** The same viewer as state: what is drawn from its numbers (frames, look-at block) is read while rendering. */
+  const [viewer, setViewer] = useState<Viewer | null>(null);
   const shownRef = useRef<Schematic | null>(null);
   const [hover, setHover] = useState<(BlockAt & { px: number; py: number }) | null>(null);
   const { t } = useTranslation();
@@ -149,6 +153,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
   useEffect(() => {
     const v = new Viewer(hostRef.current!);
     viewerRef.current = v;
+    setViewer(v);
     if (import.meta.env.DEV) (window as unknown as { __viewer: Viewer }).__viewer = v;
     v.onExploreLock = (l) => setLocked(l);
     v.onCameraChange = () => {
@@ -158,6 +163,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
     return () => {
       v.dispose();
       viewerRef.current = null;
+      setViewer(null);
       shownRef.current = null;
     };
   }, [bump]);
@@ -201,11 +207,15 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
     }
   }, [schematic, view, onError]);
 
+  const [seenNavMode, setSeenNavMode] = useState(navMode);
+  if (seenNavMode !== navMode) {
+    setSeenNavMode(navMode);
+    setHover(null);
+    if (navMode !== 'explore') setLocked(false);
+  }
   useEffect(() => {
     viewerRef.current?.setNavMode(navMode);
-    setHover(null);
     viewerRef.current?.setHover(null);
-    if (navMode !== 'explore') setLocked(false);
   }, [navMode]);
 
   const hoverAt = useRafThrottle((clientX: number, clientY: number) => {
@@ -284,7 +294,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
     viewerRef.current?.setHover(null);
   }, []);
 
-  const v = viewerRef.current;
+  const v = viewer;
   const explore = navMode === 'explore';
   const lookAt = hoverTips && explore && locked && schematic ? v?.pick(0, 0) : null;
   const ex = explore ? v?.exploreState() : null;
@@ -381,35 +391,16 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
 /** Controls hint shown in place of the toolbar while the explore mode holds the mouse (as in shulkr). */
 function ExploreHint({ flying }: { flying: boolean }) {
   const { t } = useTranslation();
-  const rows: [React.ReactNode, string][] = [
-    [
-      <>
-        <Kbd>W</Kbd>
-        <Kbd>A</Kbd>
-        <Kbd>S</Kbd>
-        <Kbd>D</Kbd>
-      </>,
-      flying ? t('explore.fly') : t('explore.walk'),
-    ],
-    [<Kbd>{t('explore.mouse')}</Kbd>, t('explore.look')],
-    [<Kbd>Space</Kbd>, flying ? t('explore.up') : t('explore.jump')],
-    [<Kbd>⇧</Kbd>, flying ? t('explore.down') : t('explore.sneak')],
-    [
-      <>
-        <Kbd>Space</Kbd>
-        <Kbd>Space</Kbd>
-      </>,
-      flying ? t('explore.land') : t('explore.takeOff'),
-    ],
-    [
-      <>
-        <Kbd>W</Kbd>
-        <Kbd>W</Kbd>
-      </>,
-      t('explore.sprint'),
-    ],
-    ...(flying ? ([[<Kbd>{t('explore.wheel')}</Kbd>, t('explore.flySpeed')]] as [React.ReactNode, string][]) : []),
-    [<Kbd>Esc</Kbd>, t('explore.releaseMouse')],
+  /** Keys of a hint (one key cap each) and what they do. */
+  const rows: { keys: string[]; label: string }[] = [
+    { keys: ['W', 'A', 'S', 'D'], label: flying ? t('explore.fly') : t('explore.walk') },
+    { keys: [t('explore.mouse')], label: t('explore.look') },
+    { keys: ['Space'], label: flying ? t('explore.up') : t('explore.jump') },
+    { keys: ['⇧'], label: flying ? t('explore.down') : t('explore.sneak') },
+    { keys: ['Space', 'Space'], label: flying ? t('explore.land') : t('explore.takeOff') },
+    { keys: ['W', 'W'], label: t('explore.sprint') },
+    ...(flying ? [{ keys: [t('explore.wheel')], label: t('explore.flySpeed') }] : []),
+    { keys: ['Esc'], label: t('explore.releaseMouse') },
   ];
   return (
     <Frame
@@ -417,9 +408,13 @@ function ExploreHint({ flying }: { flying: boolean }) {
       bodyClassName="px-4 py-2.5 text-xs"
     >
       <ul className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 lg:flex-nowrap lg:whitespace-nowrap">
-        {rows.map(([keys, label]) => (
+        {rows.map(({ keys, label }) => (
           <li key={label} className="flex items-center gap-1.5">
-            <span className="flex gap-0.5">{keys}</span>
+            <span className="flex gap-0.5">
+              {keys.map((k, i) => (
+                <Kbd key={i}>{k}</Kbd>
+              ))}
+            </span>
             <span className="text-muted-foreground">{label}</span>
           </li>
         ))}

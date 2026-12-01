@@ -119,7 +119,13 @@ export default function App() {
   const [fullscreen, setFullscreen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
-  const viewportRef = useRef<ViewportHandle>(null);
+  const viewportRef = useRef<ViewportHandle | null>(null);
+  /** The same handle as state, for what is built while rendering. */
+  const [viewport, setViewport] = useState<ViewportHandle | null>(null);
+  const bindViewport = useCallback((h: ViewportHandle | null) => {
+    viewportRef.current = h;
+    setViewport(h);
+  }, []);
   /** The plugin panel opened by a block action (src/plugins). */
   const [pluginRun, setPluginRun] = useState<{ plugin: Plugin; block: BlockRef; action: string } | null>(null);
   /** The plugin whose window is open (id). */
@@ -280,8 +286,9 @@ export default function App() {
     document.title = pageTitle;
   }, [pageTitle]);
 
+  // The schematic the link asks for: loading starts after the first render, not inside the effect.
   useEffect(() => {
-    if (initial.url) void openUrl(initial.url);
+    if (initial.url) void Promise.resolve().then(() => openUrl(initial.url!));
   }, [openUrl]);
 
   // Keep the schematic, the view and the layout in the address bar (see src/app/url.ts).
@@ -382,6 +389,12 @@ export default function App() {
   );
   const onError = useCallback((m: string) => setError(m), []);
 
+  /** A plugin's 3D layer goes to the viewport (a call, not a read of the ref while rendering). */
+  const setPluginOverlay = useCallback(
+    (key: string, object: Parameters<ViewportHandle['setOverlay']>[1]) => viewport?.setOverlay(key, object),
+    [viewport],
+  );
+
   const makeHost = useCallback(
     (plugin: Plugin): PluginHost | null =>
       schematic && {
@@ -392,9 +405,9 @@ export default function App() {
           const i = blockIndex(schematic, x, y, z);
           return { id: schematic.blocks[i], meta: schematic.data[i] };
         },
-        setOverlay: (object) => viewportRef.current?.setOverlay(plugin.id, object),
+        setOverlay: (object) => setPluginOverlay(plugin.id, object),
       },
-    [schematic],
+    [schematic, setPluginOverlay],
   );
 
   /** A plugin's window works with or without a schematic, and can open one. */
@@ -402,10 +415,10 @@ export default function App() {
     (plugin: Plugin): PluginWindowHost => ({
       schematic,
       block: (x, y, z) => makeHost(plugin)?.block(x, y, z) ?? { id: 0, meta: 0 },
-      setOverlay: (object) => viewportRef.current?.setOverlay(plugin.id, object),
+      setOverlay: (object) => setPluginOverlay(plugin.id, object),
       openSchematic: (s, name) => guard(() => void open(async () => s, { name, unsaved: true })),
     }),
-    [schematic, makeHost, open, guard],
+    [schematic, makeHost, open, guard, setPluginOverlay],
   );
 
   const blockActions = useCallback(
@@ -443,21 +456,23 @@ export default function App() {
   const pluginButtons = plugins.filter((p) => p.Window).map((p) => ({ id: p.id, name: p.name, icon: p.icon }));
   const togglePluginWindow = useCallback(
     (id: string) => {
-      if (pluginWindow) viewportRef.current?.setOverlay(pluginWindow, null);
+      if (pluginWindow) setPluginOverlay(pluginWindow, null);
       setPluginWindow(pluginWindow === id ? null : id);
     },
-    [pluginWindow],
+    [pluginWindow, setPluginOverlay],
   );
 
   const closePlugin = useCallback(() => {
-    if (pluginRun) viewportRef.current?.setOverlay(pluginRun.plugin.id, null);
+    if (pluginRun) setPluginOverlay(pluginRun.plugin.id, null);
     setPluginRun(null);
-  }, [pluginRun]);
+  }, [pluginRun, setPluginOverlay]);
 
   // A new schematic closes the plugin panel (its layer belongs to the old one).
-  useEffect(() => {
+  const [runSchematic, setRunSchematic] = useState(schematic);
+  if (runSchematic !== schematic) {
+    setRunSchematic(schematic);
     setPluginRun(null);
-  }, [schematic]);
+  }
 
   const terrainHd =
     activePackId === BUILTIN_HD_PACK.id || texturePacks.find((p) => p.id === activePackId)?.width === ATLAS_HD_SIZE;
@@ -609,7 +624,7 @@ export default function App() {
               )}
               <main className="relative min-h-0 min-w-0 flex-1">
                 <Viewport
-                  ref={viewportRef}
+                  ref={bindViewport}
                   schematic={schematic}
                   view={view}
                   display={display}

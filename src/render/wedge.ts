@@ -12,53 +12,10 @@ function wedgeFace0(g: GeoBuilder, x: number, y: number, z: number, slot: number
   let var14 = (var10 + 1 * 16.0 - 0.01) / 512.0;
   let var16 = (var11 + 0 * 16.0) / 512.0;
   let var18 = (var11 + 1 * 16.0 - 0.01) / 512.0;
-  if (0 < 0.0 || 1 > 1.0) {
-    var12 = (var10 + 0.0) / 512.0;
-    var14 = (var10 + 15.99) / 512.0;
-  }
-
-  if (0 < 0.0 || 1 > 1.0) {
-    var16 = (var11 + 0.0) / 512.0;
-    var18 = (var11 + 15.99) / 512.0;
-  }
-
   let var20 = var14;
   let var22 = var12;
   let var24 = var16;
   let var26 = var18;
-  if (false) {
-    var12 = (var10 + 0 * 16.0) / 512.0;
-    var16 = (var11 + 16 - 1 * 16.0) / 512.0;
-    var14 = (var10 + 1 * 16.0) / 512.0;
-    var18 = (var11 + 16 - 0 * 16.0) / 512.0;
-    var24 = var16;
-    var26 = var18;
-    var20 = var12;
-    var22 = var14;
-    var16 = var18;
-    var18 = var24;
-  } else if (false) {
-    var12 = (var10 + 16 - 1 * 16.0) / 512.0;
-    var16 = (var11 + 0 * 16.0) / 512.0;
-    var14 = (var10 + 16 - 0 * 16.0) / 512.0;
-    var18 = (var11 + 1 * 16.0) / 512.0;
-    var20 = var14;
-    var22 = var12;
-    var12 = var14;
-    var14 = var22;
-    var24 = var18;
-    var26 = var16;
-  } else if (false) {
-    var12 = (var10 + 16 - 0 * 16.0) / 512.0;
-    var14 = (var10 + 16 - 1 * 16.0 - 0.01) / 512.0;
-    var16 = (var11 + 16 - 0 * 16.0) / 512.0;
-    var18 = (var11 + 16 - 1 * 16.0 - 0.01) / 512.0;
-    var20 = var14;
-    var22 = var12;
-    var24 = var16;
-    var26 = var18;
-  }
-
   let var28 = x + 0;
   let var30 = x + 1;
   let var32 = y + 0;
@@ -116,53 +73,10 @@ function wedgeFace1(g: GeoBuilder, x: number, y: number, z: number, slot: number
   let var14 = (var10 + 1 * 16.0 - 0.01) / 512.0;
   let var16 = (var11 + 0 * 16.0) / 512.0;
   let var18 = (var11 + 1 * 16.0 - 0.01) / 512.0;
-  if (0 < 0.0 || 1 > 1.0) {
-    var12 = (var10 + 0.0) / 512.0;
-    var14 = (var10 + 15.99) / 512.0;
-  }
-
-  if (0 < 0.0 || 1 > 1.0) {
-    var16 = (var11 + 0.0) / 512.0;
-    var18 = (var11 + 15.99) / 512.0;
-  }
-
   let var20 = var14;
   let var22 = var12;
   let var24 = var16;
   let var26 = var18;
-  if (false) {
-    var12 = (var10 + 0 * 16.0) / 512.0;
-    var16 = (var11 + 16 - 1 * 16.0) / 512.0;
-    var14 = (var10 + 1 * 16.0) / 512.0;
-    var18 = (var11 + 16 - 0 * 16.0) / 512.0;
-    var24 = var16;
-    var26 = var18;
-    var20 = var12;
-    var22 = var14;
-    var16 = var18;
-    var18 = var24;
-  } else if (false) {
-    var12 = (var10 + 16 - 1 * 16.0) / 512.0;
-    var16 = (var11 + 0 * 16.0) / 512.0;
-    var14 = (var10 + 16 - 0 * 16.0) / 512.0;
-    var18 = (var11 + 1 * 16.0) / 512.0;
-    var20 = var14;
-    var22 = var12;
-    var12 = var14;
-    var14 = var22;
-    var24 = var18;
-    var26 = var16;
-  } else if (false) {
-    var12 = (var10 + 16 - 0 * 16.0) / 512.0;
-    var14 = (var10 + 16 - 1 * 16.0 - 0.01) / 512.0;
-    var16 = (var11 + 16 - 0 * 16.0) / 512.0;
-    var18 = (var11 + 16 - 1 * 16.0 - 0.01) / 512.0;
-    var20 = var14;
-    var22 = var12;
-    var24 = var16;
-    var26 = var18;
-  }
-
   let var28 = x + 0;
   let var30 = x + 1;
   let var32 = y + 1;
@@ -219,59 +133,10 @@ function wedgeFace2(g: GeoBuilder, x: number, y: number, z: number, slot: number
   let var14 = (var10 + (1 + 0) * 16.0 - 0.01) / 512.0;
   let var16 = (var11 + 16 - 1 * 16.0) / 512.0;
   let var18 = (var11 + 16 - 0 * 16.0 - 0.01) / 512.0;
-  if (false) {
-    let var20 = var12;
-    var12 = var14;
-    var14 = var20;
-  }
-
-  if (0 < 0.0 || 1 > 1.0) {
-    var12 = (var10 + 0.0) / 512.0;
-    var14 = (var10 + 15.99) / 512.0;
-  }
-
-  if (0 < 0.0 || 1 > 1.0) {
-    var16 = (var11 + 0.0) / 512.0;
-    var18 = (var11 + 15.99) / 512.0;
-  }
-
   let var43 = var14;
   let var22 = var12;
   let var24 = var16;
   let var26 = var18;
-  if (false) {
-    var12 = (var10 + 0 * 16.0) / 512.0;
-    var16 = (var11 + 16 - 0 * 16.0) / 512.0;
-    var14 = (var10 + 1 * 16.0) / 512.0;
-    var18 = (var11 + 16 - 1 * 16.0) / 512.0;
-    var24 = var16;
-    var26 = var18;
-    var43 = var12;
-    var22 = var14;
-    var16 = var18;
-    var18 = var24;
-  } else if (false) {
-    var12 = (var10 + 16 - 1 * 16.0) / 512.0;
-    var16 = (var11 + 1 * 16.0 - 0.01) / 512.0;
-    var14 = (var10 + 16 - 0 * 16.0 - 0.01) / 512.0;
-    var18 = (var11 + 0 * 16.0) / 512.0;
-    var43 = var14;
-    var22 = var12;
-    var12 = var14;
-    var14 = var22;
-    var24 = var18;
-    var26 = var16;
-  } else if (false) {
-    var12 = (var10 + 16 - 0 * 16.0) / 512.0;
-    var14 = (var10 + 16 - 1 * 16.0 - 0.01) / 512.0;
-    var16 = (var11 + 1 * 16.0) / 512.0;
-    var18 = (var11 + 0 * 16.0 - 0.01) / 512.0;
-    var43 = var14;
-    var22 = var12;
-    var24 = var16;
-    var26 = var18;
-  }
-
   let var28 = x + 0;
   let var30 = x + 1;
   let var32 = y + 0;
@@ -317,59 +182,10 @@ function wedgeFace3(g: GeoBuilder, x: number, y: number, z: number, slot: number
   let var14 = (var10 + 1 * 16.0 - 0.01) / 512.0;
   let var16 = (var11 + 16 - 1 * 16.0) / 512.0;
   let var18 = (var11 + 16 - 0 * 16.0 - 0.01) / 512.0;
-  if (false) {
-    let var20 = var12;
-    var12 = var14;
-    var14 = var20;
-  }
-
-  if (0 < 0.0 || 1 > 1.0) {
-    var12 = (var10 + 0.0) / 512.0;
-    var14 = (var10 + 15.99) / 512.0;
-  }
-
-  if (0 < 0.0 || 1 > 1.0) {
-    var16 = (var11 + 0.0) / 512.0;
-    var18 = (var11 + 15.99) / 512.0;
-  }
-
   let var43 = var14;
   let var22 = var12;
   let var24 = var16;
   let var26 = var18;
-  if (false) {
-    var12 = (var10 + 0 * 16.0) / 512.0;
-    var18 = (var11 + 16 - 0 * 16.0 - 0.01) / 512.0;
-    var14 = (var10 + 1 * 16.0 - 0.01) / 512.0;
-    var16 = (var11 + 16 - 1 * 16.0) / 512.0;
-    var24 = var16;
-    var26 = var18;
-    var43 = var12;
-    var22 = var14;
-    var16 = var18;
-    var18 = var24;
-  } else if (false) {
-    var12 = (var10 + 16 - 1 * 16.0) / 512.0;
-    var16 = (var11 + 0 * 16.0) / 512.0;
-    var14 = (var10 + 16 - 0 * 16.0) / 512.0;
-    var18 = (var11 + 1 * 16.0) / 512.0;
-    var43 = var14;
-    var22 = var12;
-    var12 = var14;
-    var14 = var22;
-    var24 = var18;
-    var26 = var16;
-  } else if (false) {
-    var12 = (var10 + 16 - 0 * 16.0) / 512.0;
-    var14 = (var10 + 16 - 1 * 16.0 - 0.01) / 512.0;
-    var16 = (var11 + 1 * 16.0) / 512.0;
-    var18 = (var11 + 0 * 16.0 - 0.01) / 512.0;
-    var43 = var14;
-    var22 = var12;
-    var24 = var16;
-    var26 = var18;
-  }
-
   let var28 = x + 0;
   let var30 = x + 1;
   let var32 = y + 0;
@@ -415,59 +231,10 @@ function wedgeFace4(g: GeoBuilder, x: number, y: number, z: number, slot: number
   let var14 = (var10 + 1 * 16.0 - 0.01) / 512.0;
   let var16 = (var11 + 16 - 1 * 16.0) / 512.0;
   let var18 = (var11 + 16 - 0 * 16.0 - 0.01) / 512.0;
-  if (false) {
-    let var20 = var12;
-    var12 = var14;
-    var14 = var20;
-  }
-
-  if (0 < 0.0 || 1 > 1.0) {
-    var12 = (var10 + 0.0) / 512.0;
-    var14 = (var10 + 15.99) / 512.0;
-  }
-
-  if (0 < 0.0 || 1 > 1.0) {
-    var16 = (var11 + 0.0) / 512.0;
-    var18 = (var11 + 15.99) / 512.0;
-  }
-
   let var43 = var14;
   let var22 = var12;
   let var24 = var16;
   let var26 = var18;
-  if (false) {
-    var12 = (var10 + 0 * 16.0) / 512.0;
-    var16 = (var11 + 16 - 1 * 16.0 - 0.01) / 512.0;
-    var14 = (var10 + 1 * 16.0 - 0.01) / 512.0;
-    var18 = (var11 + 16 - 0 * 16.0 - 0.01) / 512.0;
-    var24 = var16;
-    var26 = var18;
-    var43 = var12;
-    var22 = var14;
-    var16 = var18;
-    var18 = var24;
-  } else if (false) {
-    var12 = (var10 + 16 - 1 * 16.0) / 512.0;
-    var16 = (var11 + 0 * 16.0) / 512.0;
-    var14 = (var10 + 16 - 0 * 16.0) / 512.0;
-    var18 = (var11 + 1 * 16.0) / 512.0;
-    var43 = var14;
-    var22 = var12;
-    var12 = var14;
-    var14 = var22;
-    var24 = var18;
-    var26 = var16;
-  } else if (false) {
-    var12 = (var10 + 16 - 0 * 16.0) / 512.0;
-    var14 = (var10 + 16 - 1 * 16.0 - 0.01) / 512.0;
-    var16 = (var11 + 1 * 16.0) / 512.0;
-    var18 = (var11 + 0 * 16.0 - 0.01) / 512.0;
-    var43 = var14;
-    var22 = var12;
-    var24 = var16;
-    var26 = var18;
-  }
-
   let var28 = x + 0;
   let var30 = y + 0;
   let var32 = y + 1;
@@ -513,59 +280,10 @@ function wedgeFace5(g: GeoBuilder, x: number, y: number, z: number, slot: number
   let var14 = (var10 + (1 + 0) * 16.0 - 0.01) / 512.0;
   let var16 = (var11 + 16 - 1 * 16.0) / 512.0;
   let var18 = (var11 + 16 - 0 * 16.0 - 0.01) / 512.0;
-  if (false) {
-    let var20 = var12;
-    var12 = var14;
-    var14 = var20;
-  }
-
-  if (0 < 0.0 || 1 > 1.0) {
-    var12 = (var10 + 0.0) / 512.0;
-    var14 = (var10 + 15.99) / 512.0;
-  }
-
-  if (0 < 0.0 || 1 > 1.0) {
-    var16 = (var11 + 0.0) / 512.0;
-    var18 = (var11 + 15.99) / 512.0;
-  }
-
   let var43 = var14;
   let var22 = var12;
   let var24 = var16;
   let var26 = var18;
-  if (false) {
-    var12 = (var10 + 0 * 16.0) / 512.0;
-    var16 = (var11 + 16 - 0 * 16.0) / 512.0;
-    var14 = (var10 + 1 * 16.0) / 512.0;
-    var18 = (var11 + 16 - 1 * 16.0) / 512.0;
-    var24 = var16;
-    var26 = var18;
-    var43 = var12;
-    var22 = var14;
-    var16 = var18;
-    var18 = var24;
-  } else if (false) {
-    var12 = (var10 + 16 - 1 * 16.0) / 512.0;
-    var16 = (var11 + 1 * 16.0 - 0.01) / 512.0;
-    var14 = (var10 + 16 - 0 * 16.0 - 0.01) / 512.0;
-    var18 = (var11 + 0 * 16.0) / 512.0;
-    var43 = var14;
-    var22 = var12;
-    var12 = var14;
-    var14 = var22;
-    var24 = var18;
-    var26 = var16;
-  } else if (false) {
-    var12 = (var10 + 16 - 0 * 16.0) / 512.0;
-    var14 = (var10 + 16 - 1 * 16.0 - 0.01) / 512.0;
-    var16 = (var11 + 1 * 16.0) / 512.0;
-    var18 = (var11 + 0 * 16.0 - 0.01) / 512.0;
-    var43 = var14;
-    var22 = var12;
-    var24 = var16;
-    var26 = var18;
-  }
-
   let var28 = x + 1;
   let var30 = y + 0;
   let var32 = y + 1;

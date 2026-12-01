@@ -5,7 +5,7 @@ import { box, type Bounds } from './faces';
 import type { Voxels } from './mesher';
 
 /** Ids of the stairs blocks (every block of the stairs class; a neighbour counts as stairs only if it is one). */
-export const STAIRS = new Set([53, 67, 108, 109, 162, 163, 164, 165, 168, 207, 218, 222, 249]);
+export const STAIRS = new Set([53, 67, 108, 109, 162, 163, 164, 165, 168, 207, 218, 222, 249, 255]);
 
 export function stairBoxes(v: Voxels, x: number, y: number, z: number, meta: number): Bounds[] {
   const stairAt = (dx: number, dy: number, dz: number) => STAIRS.has(v.id(x + dx, y + dy, z + dz));

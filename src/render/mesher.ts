@@ -22,6 +22,9 @@ import { GeoBuilder, type GeoArrays } from './geometry';
 import { drawTransportPipe, setOpaqueTest } from './transport';
 import {
   drawCactus,
+  drawCylinder,
+  drawPyramid,
+  drawSphere,
   drawCocoa,
   drawCrops,
   drawPane,
@@ -75,7 +78,7 @@ export interface Region {
 
 const A = 512;
 /** Glass-like blocks: faces between two blocks of the same id are not drawn. */
-const CULL_SAME = new Set([18, 20, 79, 135, 154, 229, 248]);
+const CULL_SAME = new Set([18, 20, 79, 95, 120, 135, 154, 210, 219, 229, 248]);
 /** Non-solid materials (fluids treat them as empty when computing surface heights). */
 const NON_SOLID = new Set([0, 55, 69, 75, 76, 93, 94, 138, 170]);
 /** Metal material: the superconductor with meta 1..3 connects only to these. */
@@ -138,10 +141,12 @@ export function meshRegion(v: Voxels, r: Region): MeshOutput {
                   dx: pl.dx,
                   dz: pl.dz,
                 });
+              else if (d.boxes) drawBoxes(ctx, g, d, x, y, z, meta);
               break;
             }
             const m = d.model?.(meta);
             if (m) models.push({ model: m, x, y, z, rotation: d.rotateModel ? meta : 0 });
+            else if (d.boxes) drawBoxes(ctx, g, d, x, y, z, meta);
             else drawCube(ctx, g, d, x, y, z, meta);
             break;
           }
@@ -178,7 +183,7 @@ export function meshRegion(v: Voxels, r: Region): MeshOutput {
             if (d.bounds) drawBounded(ctx, g, d, x, y, z, meta, d.bounds(meta));
             break;
           case 'pane':
-            drawPane(g, v, x, y, z, d.tex(0, meta), 148 + meta, paneJoins, (nx, ny, nz) => {
+            drawPane(g, v, x, y, z, d.tex(0, meta), (d.edge ?? 148) + meta, paneJoins, (nx, ny, nz) => {
               const n = v.id(nx, ny, nz);
               return n !== d.id && !isOpaque(n);
             });
@@ -199,27 +204,24 @@ export function meshRegion(v: Voxels, r: Region): MeshOutput {
             drawLily(g, x, y, z, d.tex(0, meta));
             break;
           case 'stem':
-            drawStem(g, v, x, y, z, meta, d.tex(0, meta), STEM_FRUIT);
+            drawStem(g, v, x, y, z, meta, d.tex(0, meta), d.fruit ?? STEM_FRUIT);
             break;
           case 'cactus':
-            drawCactus(g, x, y, z, d.tex(0, meta), (s) => !isOpaque(v.id(x + DX[s], y + DY[s], z + DZ[s])));
+            drawCactus(
+              g,
+              x,
+              y,
+              z,
+              (s) => d.tex(s as Side, meta),
+              (s) => !isOpaque(v.id(x + DX[s], y + DY[s], z + DZ[s])),
+              d.bounds?.(meta),
+            );
             break;
           case 'fire':
             drawFire(g, v, x, y, z, d.tex(0, meta), isOpaque);
             break;
           case 'boxes':
-            for (const b of d.boxes?.(v, x, y, z, meta) ?? [])
-              drawBox(
-                g,
-                x,
-                y,
-                z,
-                b,
-                b.tex ?? ((s) => d.tex(s as Side, meta)),
-                b.all ? () => true : (s) => sideVisible(v, x, y, z, s, b, d.id),
-                b.rot ?? d.uvRot?.(meta),
-                (s) => d.tint?.(s, meta),
-              );
+            drawBoxes(ctx, g, d, x, y, z, meta);
             break;
           case 'wedge':
             drawWedge(g, x, y, z, (s) => d.tex(s as Side, meta), meta);
@@ -264,6 +266,29 @@ export function meshRegion(v: Voxels, r: Region): MeshOutput {
             const alongX = v.id(x - 1, y, z) === id || v.id(x + 1, y, z) === id;
             const b = alongX ? box(0, 0, 0.375, 1, 1, 0.625) : box(0.375, 0, 0, 0.625, 1, 1);
             drawBounded(ctx, g, d, x, y, z, meta, b, NO_ROT, true);
+            break;
+          }
+          case 'sphere': {
+            const slot = d.tex(0, meta);
+            if (meta === 0) drawSphere(g, x, y, z, slot);
+            else if (meta === 2) drawPyramid(g, x, y, z, slot);
+            else if (meta === 1) {
+              const caps =
+                (v.id(x, y + 1, z) !== id && !isOpaque(v.id(x, y + 1, z)) ? 1 : 0) |
+                (v.id(x, y - 1, z) !== id && !isOpaque(v.id(x, y - 1, z)) ? 2 : 0);
+              drawCylinder(g, x, y, z, 0.5, 0.5, slot, caps);
+            } else if (meta === 3) {
+              // A cone of stacked blocks: the radius falls from 0.5 at the bottom of the column to 0 at its top.
+              let below = 0;
+              while (v.id(x, y - below, z) === id && v.meta(x, y - below, z) === 3) below++;
+              let above = 0;
+              while (v.id(x, y + above, z) === id && v.meta(x, y + above, z) === 3) above++;
+              const step = 0.5 / (below + above - 1);
+              const caps =
+                (v.id(x, y + 1, z) !== id && !isOpaque(v.id(x, y + 1, z)) ? 1 : 0) |
+                (v.id(x, y - 1, z) !== id && !isOpaque(v.id(x, y - 1, z)) ? 2 : 0);
+              drawCylinder(g, x, y, z, step * above, step * (above - 1), slot, caps);
+            }
             break;
           }
           case 'tube':
@@ -337,6 +362,22 @@ function drawCube(c: Ctx, g: GeoBuilder, d: BlockDef, x: number, y: number, z: n
   }
 }
 
+/** The boxes of a `boxes` block, each with its own textures when it has them. */
+function drawBoxes(c: Ctx, g: GeoBuilder, d: BlockDef, x: number, y: number, z: number, meta: number): void {
+  for (const b of d.boxes?.(c.v, x, y, z, meta) ?? [])
+    drawBox(
+      g,
+      x,
+      y,
+      z,
+      b,
+      b.tex ?? ((s) => d.tex(s as Side, meta)),
+      b.all ? () => true : (s) => sideVisible(c.v, x, y, z, s, b, d.id),
+      b.rot ?? d.uvRot?.(meta),
+      (s) => d.tint?.(s, meta),
+    );
+}
+
 function drawBounded(
   c: Ctx,
   g: GeoBuilder,
@@ -358,6 +399,7 @@ function drawBounded(
     (s) => d.tex(s as Side, meta),
     all ? () => true : (s) => sideVisible(c.v, x, y, z, s, b, d.id),
     rot,
+    (s) => d.tint?.(s, meta),
   );
 }
 

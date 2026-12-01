@@ -104,10 +104,14 @@ export function PalettePicker({
     setTopRow(Math.floor(viewport.scrollTop / ROW));
   };
   // A new search starts from the top.
+  const [seenQ, setSeenQ] = useState(q);
+  if (seenQ !== q) {
+    setSeenQ(q);
+    setTopRow(0);
+  }
   useEffect(() => {
     const viewport = box.current?.querySelector<HTMLElement>('[data-palette-list] > [data-slot=scroll-area-viewport]');
     if (viewport) viewport.scrollTop = 0;
-    setTopRow(0);
   }, [q]);
 
   const first = Math.max(0, topRow - OVERSCAN);

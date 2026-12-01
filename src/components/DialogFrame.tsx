@@ -40,7 +40,7 @@ export function DialogFrame({
         <DialogTitle className={cn(FRAME_TITLE, 'leading-normal tracking-normal normal-case')}>{title}</DialogTitle>
         <DialogClose render={<FrameClose label={t('dialog.close')} />} />
       </div>
-      <ScrollArea className="min-h-0 flex-1 *:data-[slot=scroll-area-viewport]:max-h-[inherit]">
+      <ScrollArea className="max-h-[calc(90vh-37px)] min-h-0 flex-1 *:data-[slot=scroll-area-viewport]:max-h-[inherit]">
         <div className={cn('p-4', bodyClassName)}>
           {description && <DialogDescription className="mb-4">{description}</DialogDescription>}
           {children}

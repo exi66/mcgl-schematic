@@ -23,6 +23,20 @@ function num(v: NbtValue | undefined, name: string): number {
   return v;
 }
 
+/** An empty schematic of the same size (nothing but air; the warnings are those of `s`). */
+export function blankLike(s: Pick<Schematic, 'width' | 'height' | 'length' | 'warnings'>): Schematic {
+  const n = s.width * s.height * s.length;
+  return {
+    width: s.width,
+    height: s.height,
+    length: s.length,
+    blocks: new Uint8Array(n),
+    data: new Uint8Array(n),
+    tileEntities: [],
+    warnings: s.warnings,
+  };
+}
+
 export function schematicFromNbt(root: NbtCompound): Schematic {
   const width = num(root.Width, 'Width');
   const height = num(root.Height, 'Height');

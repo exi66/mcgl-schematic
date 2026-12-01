@@ -28,7 +28,7 @@ import {
   type PluginSlots,
   type PluginWindowHost,
 } from './plugins';
-import { blockIndex } from './schematic/schematic';
+import { blankLike, blockIndex } from './schematic/schematic';
 import { EditorController, type Tool } from './editor/controller';
 import { EditorPanel } from './components/EditorPanel';
 import { Tip } from './components/Tip';
@@ -67,7 +67,8 @@ interface Source {
   url?: string;
   /**
    * Made or changed in the app and not saved to a file yet: going elsewhere would lose it, so the app asks first (see
-   * `guard`). A schematic from a file or a link is saved by definition. An editor sets it on every change.
+   * `guard`). A schematic from a file or a link is saved by definition. Every change of the blocks sets it, a plugin's
+   * result included (see `openSchematic` of the window host).
    */
   unsaved?: boolean;
 }
@@ -287,6 +288,18 @@ export default function App() {
     },
     [open],
   );
+  /** An empty schematic: it is a schematic of its own, unsaved only once something is put on it. */
+  const createEmpty = useCallback(
+    (width: number, height: number, length: number) =>
+      guard(() => {
+        const blank = blankLike({ width, height, length, warnings: [] });
+        editor.attach(blank);
+        void open(async () => blank, { name: t('open.emptyName') });
+        // An empty schematic is for the editor.
+        setEditorToggled(true);
+      }),
+    [guard, editor, open, t],
+  );
   const openFile = useCallback((f: File) => open(() => loadFromFile(f), { name: f.name }), [open]);
   /** The same, after the user has decided what to do with an unsaved schematic. */
   const openUrlGuarded = useCallback((url: string) => guard(() => void openUrl(url)), [guard, openUrl]);
@@ -388,8 +401,14 @@ export default function App() {
     editor.attach(schematic);
     if (import.meta.env.DEV) (window as unknown as { __editor: EditorController }).__editor = editor;
   }, [editor, schematic]);
+  /** The schematic that is shown: an edit of another one (a plugin's result being made) is not drawn yet. */
+  const shownSchematic = useRef<Schematic | null>(null);
+  useEffect(() => {
+    shownSchematic.current = schematic;
+  }, [schematic]);
   useEffect(() => {
     editor.setOnEdit((box) => {
+      if (editor.schematic !== shownSchematic.current) return;
       viewport?.refresh(box);
       if (editor.schematic) setEditedStats({ schematic: editor.schematic, stats: blockStats(editor.schematic) });
       setSource((s) => (s && !s.unsaved ? { ...s, unsaved: true } : s));
@@ -501,9 +520,17 @@ export default function App() {
       schematic,
       block: (x, y, z) => makeHost(plugin)?.block(x, y, z) ?? { id: 0, meta: 0 },
       setOverlay: (object) => setPluginOverlay(plugin.id, object),
-      openSchematic: (s, name) => guard(() => void open(async () => s, { name, unsaved: true })),
+      // What a plugin makes is made like anything else: an empty schematic, then its blocks put on it as one edit of the
+      // editor's history. So it is unsaved for the same reason (an edit), and Ctrl+Z takes the plugin's blocks away.
+      openSchematic: (s, name) =>
+        guard(() => {
+          const blank = blankLike(s);
+          editor.attach(blank);
+          editor.putBlocks(s);
+          void open(async () => blank, { name, unsaved: editor.history.canUndo });
+        }),
     }),
-    [schematic, makeHost, open, guard, setPluginOverlay],
+    [schematic, makeHost, open, guard, setPluginOverlay, editor],
   );
 
   const blockActions = useCallback(
@@ -865,7 +892,7 @@ export default function App() {
               onOpenChange={setOpenDialog}
               onUrl={openUrlGuarded}
               onFile={openFileGuarded}
-              onExample={() => openUrlGuarded(EXAMPLE)}
+              onCreate={createEmpty}
               onError={onError}
               loading={loading}
             />

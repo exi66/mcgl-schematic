@@ -42,7 +42,10 @@ export interface PluginWindowHost {
   block(x: number, y: number, z: number): { id: number; meta: number };
   /** Shows, replaces or clears (null) this plugin's 3D layer in the scene (needs an open schematic). */
   setOverlay(object: Object3D | null): void;
-  /** Opens a schematic the plugin made in the viewer (replacing the open one); `name` is what the title shows. */
+  /**
+   * Opens a schematic the plugin made in the viewer (replacing the open one); `name` is what the title shows. The app
+   * makes it an empty schematic with the plugin's blocks put on it as an edit: unsaved, and undoable in the editor.
+   */
   openSchematic(schematic: Schematic, name: string): void;
 }
 

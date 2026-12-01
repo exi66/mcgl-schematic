@@ -117,8 +117,8 @@ export function BlockIcon({
           backgroundPosition: `${-tileX(tex) * k}px ${-tileY(tex) * k}px`,
           backgroundColor: tint ? tintCss(tint) : wire ? d.color : undefined,
           backgroundBlendMode: tint || wire ? 'multiply' : undefined,
-          // The colour fills only what the tile draws (leaves and glass have holes).
-          ...(tint
+          // The colour fills only what the tile draws (leaves, glass and wires have holes).
+          ...(tint || wire
             ? {
                 maskImage: `url(${terrainUrl ?? `${BASE}assets/terrain.png`})`,
                 maskSize: `${512 * k}px ${512 * k}px`,

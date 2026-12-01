@@ -76,6 +76,7 @@ src/plugins/     plugin contract (api.ts) and registry (registry.ts: registerPlu
                  (floating, opened from the plugins menu; works without a schematic and can open one with
                  `host.openSchematic`). mapart/ — picture → map plugin: colors.json (the game's minimap colour table),
                  minimap.ts (the map of a schematic), convert.ts (colour matching, dither), build.ts (schematic)
+                 lhc/ — БАК import: a scheme of the LHCreator editor (mc.sinair.net) → a schematic (see its README.md)
 src/app/         loading, file picker, URL state (url.ts: every link parameter), material list export
                  (Markdown / forum BBCode)
 scripts/         test scene and icon generation (run with tsx)
@@ -132,7 +133,9 @@ pointer-coarse:hidden`: they need a keyboard and a held mouse) and scrolls sidew
 - Unsaved work: `Source.unsaved` (src/App.tsx) marks a schematic made or changed in the app and not downloaded yet. Any
   action that would lose it (home, opening another schematic, a plugin replacing it) goes through `guard()`, which asks
   (`UnsavedDialog`); `beforeunload` asks too. A schematic from a file or a link is saved by definition. The editor sets
-  `unsaved: true` on every change (`EditorController.setOnEdit` in App.tsx); `saveSchematic()` (download) clears it.
+  `unsaved: true` on every change (`EditorController.setOnEdit` in App.tsx); `saveSchematic()` (download) clears it. What a
+  plugin makes goes the same way: `PluginWindowHost.openSchematic` opens an empty schematic and puts the plugin's blocks on
+  it as one edit of the editor's history (`putBlocks`), so it is unsaved for the same reason and Ctrl+Z takes them away.
 - Editor (`src/editor`, `EditorPanel`, the "Редактор" toolbar toggle): the schematic is changed in place, only through
   `EditHistory.commit` (one step per action, so Ctrl+Z undoes an action whole); `EditorController.onEdit` gets the box of
   the change, the viewport re-meshes just the chunks around it (`Viewer.refreshBox`), the block counts are taken again.

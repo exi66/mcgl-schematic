@@ -126,6 +126,18 @@ export class EditorController {
     this.notify();
   }
 
+  /** Puts every block of `src` (a schematic of the same size) on the schematic as one step of the history. */
+  putBlocks(src: Pick<Schematic, 'blocks' | 'data'>): boolean {
+    const s = this.schematic;
+    if (!s || src.blocks.length !== s.blocks.length) return false;
+    const changes: Change[] = [];
+    for (let i = 0; i < src.blocks.length; i++) {
+      if (src.blocks[i] === s.blocks[i] && src.data[i] === s.data[i]) continue;
+      changes.push({ i, id: src.blocks[i], meta: src.data[i], oldId: s.blocks[i], oldMeta: s.data[i] });
+    }
+    return this.commit(changes);
+  }
+
   // ── Selection ───────────────────────────────────────────────────────────────
 
   setSelection(box: Box | null): void {

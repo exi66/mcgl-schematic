@@ -7,7 +7,7 @@ import { rgbToOklab, toOklab, type Lab } from './oklab';
 //
 // The map is flat: all blocks are at one height, so every block shows its colour at the base brightness. The only
 // exception is a block next to a pixel without a block (see `convert`). A map with height differences, where the
-// shade of a block depends on the height of its neighbour, is possible too: see TODO.md.
+// shade of a block depends on the height of its neighbour, is possible too: see README.md in this folder.
 
 /** nearest: the closest colour in Oklab; lightness: colours go to palette colours in the same order of lightness. */
 export type Matching = 'nearest' | 'lightness';

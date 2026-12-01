@@ -13,7 +13,7 @@ import {
 import { EditorController } from '../src/editor/controller';
 import { EditHistory } from '../src/editor/history';
 import { transformMeta } from '../src/editor/meta';
-import { blockIndex, type Schematic } from '../src/schematic/schematic';
+import { blankLike, blockIndex, type Schematic } from '../src/schematic/schematic';
 
 function schematic(width: number, height: number, length: number): Schematic {
   const n = width * height * length;
@@ -170,6 +170,28 @@ describe('turn and mirror', () => {
     new EditHistory().commit(s, r.changes);
     expect([at(s, 0, 0, 0)[0], at(s, 0, 0, 1)[0], at(s, 0, 0, 2)[0]]).toEqual([1, 2, 3]);
     expect(at(s, 1, 0, 0)[0]).toBe(0);
+  });
+});
+
+describe('a schematic made by a plugin', () => {
+  it('is an empty schematic with the blocks put on it as one edit: unsaved, and undoable', () => {
+    const made = schematic(4, 2, 4);
+    made.blocks[blockIndex(made, 1, 0, 1)] = 5;
+    made.data[blockIndex(made, 1, 0, 1)] = 3;
+    const blank = blankLike(made);
+    expect([...blank.blocks].every((b) => b === 0)).toBe(true);
+    const ed = new EditorController();
+    ed.attach(blank);
+    expect(ed.putBlocks(made)).toBe(true);
+    expect(at(blank, 1, 0, 1)).toEqual([5, 3]);
+    expect(ed.history.canUndo).toBe(true);
+    ed.undo();
+    expect([...blank.blocks].every((b) => b === 0)).toBe(true);
+    // An empty result is no edit: nothing to save.
+    const empty = new EditorController();
+    empty.attach(blankLike(schematic(2, 2, 2)));
+    expect(empty.putBlocks(schematic(2, 2, 2))).toBe(false);
+    expect(empty.history.canUndo).toBe(false);
   });
 });
 

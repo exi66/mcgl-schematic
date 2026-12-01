@@ -7,6 +7,17 @@ import { fileURLToPath, URL } from 'node:url';
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
+  server: {
+    // The dev server of the app asks mc.sinair.net for the data of the БАК import (the site does not allow other
+    // sites to read it, a proxy is not another site): /sinair/<path> → https://mc.sinair.net/<path>. Not in the build.
+    proxy: {
+      '/sinair': {
+        target: 'https://mc.sinair.net',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/sinair/, ''),
+      },
+    },
+  },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

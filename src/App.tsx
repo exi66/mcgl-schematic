@@ -1,13 +1,9 @@
 import { Download, FolderOpen, Moon, PanelLeftClose, PanelLeftOpen, Sun } from 'lucide-react';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { loadFromFile, loadFromUrl } from './app/load';
-import { downloadSchematic } from './app/save';
 import { appRoot, readUrlState, viewLink } from './app/url';
-import type { CameraPose, DisplayState, NavMode, SliceState, ViewState } from './render/viewer';
 import { ATLAS_HD_SIZE } from './render/atlas';
-import type { Schematic } from './schematic/schematic';
-import { BlockList, blockStats, type BlockStat } from './components/BlockList';
+import { BlockList } from './components/BlockList';
 import { TerrainHdContext, TerrainUrlContext } from './components/BlockIcon';
 import { HotkeysDialog } from './components/HotkeysDialog';
 import { SlicePanel } from './components/SlicePanel';
@@ -18,21 +14,15 @@ import { PluginsMenu } from './components/PluginsMenu';
 import { Toolbar } from './components/Toolbar';
 import { ExportMenu } from './components/ExportMenu';
 import { OpenDialog } from './components/OpenDialog';
-import { Viewport, type CardAction, type ViewportHandle } from './components/Viewport';
-import {
-  usePlugins,
-  type BlockRef,
-  type MeasureBox,
-  type Plugin,
-  type PluginHost,
-  type PluginSlots,
-  type PluginWindowHost,
-} from './plugins';
-import { blankLike, blockIndex } from './schematic/schematic';
-import { cropSchematic } from './schematic/crop';
-import { schematicBytes } from './schematic/write';
-import { EditorController } from './editor/controller';
-import { editorKey } from './editor/keys';
+import { useDocument } from './app/use-document';
+import { useEditorBridge } from './app/use-editor-bridge';
+import { useViewState } from './app/use-view-state';
+import { useDisplaySettings } from './app/use-display-settings';
+import { Viewport, type ViewportHandle } from './components/Viewport';
+import { usePluginHost } from './app/use-plugin-host';
+import { blankLike } from './schematic/schematic';
+import { useEditorHotkeys, useViewerHotkeys, type ViewerActions } from './app/hotkeys';
+import { useFullscreen } from '@/hooks/use-fullscreen';
 import { EditorPanel } from './components/EditorPanel';
 import { Tip } from './components/Tip';
 import { cn } from '@/lib/utils';
@@ -40,111 +30,61 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useDarkTheme } from '@/hooks/use-dark-theme';
-import { useCanEdit } from '@/hooks/use-can-edit';
 import { useStored } from '@/hooks/use-stored';
 import { APP_NAME } from '@/lib/app';
-import {
-  BUILTIN_HD_PACK,
-  deleteTexturePack,
-  getTexturePackUrl,
-  listTexturePacks,
-  packName,
-  saveTexturePack,
-  type TexturePackMeta,
-} from '@/lib/texturepacks';
+import { BUILTIN_HD_PACK } from '@/lib/texturepacks';
+import { useTexturePacks } from '@/hooks/use-texture-packs';
 import { z } from 'zod';
 import { CubeLogo } from './components/CubeLogo';
 
 const EXAMPLE = `${import.meta.env.BASE_URL}examples/all-blocks.schematic`;
 const initial = readUrlState();
 
-/** Saved viewer background: a #rrggbb colour, or null for the theme's own. */
-const BACKGROUND = z
-  .string()
-  .regex(/^#[0-9a-f]{6}$/i)
-  .nullable();
-
-/** Where the shown schematic came from: a link, or (no url) a file from disk. */
-interface Source {
-  name: string;
-  url?: string;
-  /**
-   * Made or changed in the app and not saved to a file yet: going elsewhere would lose it, so the app asks first (see
-   * `guard`). A schematic from a file or a link is saved by definition. Every change of the blocks sets it, a plugin's
-   * result included (see `openSchematic` of the window host).
-   */
-  unsaved?: boolean;
-}
-
 /** A wide screen with a mouse has room for the list of blocks beside the scene; on a phone (also turned sideways) it starts closed. */
 const wideScreen = () =>
   typeof window === 'undefined' || window.matchMedia('(min-width: 768px) and (pointer: fine)').matches;
 
-const isTyping = (e: KeyboardEvent) => {
-  const t = e.target as HTMLElement | null;
-  return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
-};
-
-/** The file bytes a plugin may ask for: the whole schematic, and the selected region of it. */
-function bytesOf(schematic: Schematic | null, editor: EditorController) {
-  return {
-    schematicBytes: async () => (schematic ? schematicBytes(schematic) : null),
-    selectionBytes: async () => {
-      const part = schematic && editor.selection ? cropSchematic(schematic, editor.selection) : null;
-      return part ? schematicBytes(part) : null;
-    },
-  };
-}
-
 export default function App() {
   const { t, i18n } = useTranslation();
   const [dark, setDark, darkFromLink] = useDarkTheme(initial.dark);
-  const [schematic, setSchematic] = useState<Schematic | null>(null);
-  const [source, setSource] = useState<Source | null>(null);
-  const [pose, setPose] = useState<CameraPose | null>(null);
-  const poseTimer = useRef(0);
-  const onPose = useCallback((p: CameraPose | null) => {
-    clearTimeout(poseTimer.current);
-    poseTimer.current = window.setTimeout(() => setPose(p), 300);
-  }, []);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [navMode, setNavMode] = useState<NavMode>(initial.view ?? 'orbit');
-  const [slice, setSlice] = useState<SliceState>({ enabled: false, axis: 'y', value: 0, isolate: false });
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const [highlight, setHighlight] = useState<string | null>(null);
-  const [grid, setGrid] = useStored('grid', true, { schema: z.boolean() });
-  const [ortho, setOrtho] = useStored('ortho', false, { schema: z.boolean() });
-  const [background, setBackground] = useStored<string | null>('background', null, { schema: BACKGROUND });
-  const [animate, setAnimate] = useStored('animate', true, { schema: z.boolean() });
-  const [labels, setLabels] = useStored('labels', true, { schema: z.boolean() });
-  const [showFps, setShowFps] = useStored('fps', false, { schema: z.boolean() });
-  const [hoverTips, setHoverTips] = useStored('hover-tips', false, { schema: z.boolean() });
-  const [activePackId, setActivePackId] = useStored<string | null>('texturepack', null, {
-    schema: z.string().nullable(),
-  });
-  const [texturePacks, setTexturePacks] = useState<TexturePackMeta[]>([]);
-  // undefined until the saved texture pack is found, so the viewer does not load the built-in atlas first.
-  const [terrainUrl, setTerrainUrl] = useState<string | null | undefined>(activePackId ? undefined : null);
   const [sidebar, setSidebar, sidebarFromLink] = useStored('sidebar', wideScreen(), {
     schema: z.boolean(),
     override: initial.list,
   });
   const embed = initial.embed ?? false;
   const [measureMode, setMeasureMode] = useState(false);
-  /** The editor mode (src/editor): the schematic can be changed. */
-  const [editorToggled, setEditorToggled] = useState(false);
-  /** Not on a phone: the editor needs a keyboard and a mouse. */
-  const canEdit = useCanEdit();
-  const editorOn = editorToggled && canEdit;
-  const editor = useMemo(() => new EditorController(), []);
-  /** The block counts after an edit (the schematic is changed in place, so the memo below does not see it). */
-  const [editedStats, setEditedStats] = useState<{ schematic: Schematic; stats: BlockStat[] } | null>(null);
-  const [exploreLocked, setExploreLocked] = useState(false);
-  const [help, setHelp] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
-  const [dragging, setDragging] = useState(false);
-  const [openDialog, setOpenDialog] = useState(false);
+  const doc = useDocument({
+    // `viewState` is made below: these run later, when a schematic is shown or closed.
+    onOpened: (s, first) => viewState.opened(s, first),
+    onClosed: () => {
+      viewState.closed();
+      setMeasureMode(false);
+    },
+  });
+  const { schematic, source, loading, error, setError, unsaved, open, openUrl, openFile, guard, markUnsaved } = doc;
+  const viewState = useViewState(initial, schematic);
+  const {
+    pose,
+    onPose,
+    navMode,
+    setNavMode,
+    slice,
+    setSlice,
+    hidden,
+    setHidden,
+    highlight,
+    setHighlight,
+    size,
+    view,
+    toggleSlice,
+    stepSlice,
+    isolateSlice,
+    closeSlice,
+    clearFilter,
+  } = viewState;
+  const settings = useDisplaySettings(dark);
+  const { display, showFps, setShowFps, hoverTips, setHoverTips } = settings;
+  const packs = useTexturePacks(setError);
   const viewportRef = useRef<ViewportHandle | null>(null);
   /** The same handle as state, for what is built while rendering. */
   const [viewport, setViewport] = useState<ViewportHandle | null>(null);
@@ -152,156 +92,22 @@ export default function App() {
     viewportRef.current = h;
     setViewport(h);
   }, []);
-  /** The plugin panel opened by a block action (src/plugins). */
-  const [pluginRun, setPluginRun] = useState<{ plugin: Plugin; block: BlockRef; action: string } | null>(null);
-  /** The plugin whose window is open (id). */
-  const plugins = usePlugins();
-  const [pluginWindow, setPluginWindow] = useState<string | null>(null);
-  const firstLoad = useRef(true);
 
+  const {
+    editor,
+    on: editorOn,
+    toggle: setEditorToggled,
+    stats,
+  } = useEditorBridge({ schematic, viewport, markUnsaved });
+  const [exploreLocked, setExploreLocked] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [fullscreen, toggleFullscreen] = useFullscreen();
+  const [dragging, setDragging] = useState(false);
+  const [openDialog, setOpenDialog] = useState(false);
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
   }, [dark]);
 
-  useEffect(() => {
-    let cancelled = false;
-    void listTexturePacks().then((list) => {
-      if (!cancelled) setTexturePacks(list);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load =
-      activePackId === BUILTIN_HD_PACK.id
-        ? Promise.resolve(BUILTIN_HD_PACK.url)
-        : activePackId
-          ? getTexturePackUrl(activePackId)
-          : Promise.resolve(null);
-    void load.then((url) => {
-      if (cancelled) return;
-      if (activePackId && !url) {
-        setActivePackId(null);
-        setTerrainUrl(null);
-      } else {
-        setTerrainUrl(url);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [activePackId, setActivePackId]);
-
-  const handleUploadPack = useCallback(
-    async (file: File) => {
-      setError(null);
-      // The same file again: just select the pack we already have.
-      const same = texturePacks.find((p) => p.name === packName(file) && p.sizeBytes === file.size);
-      if (same) {
-        setActivePackId(same.id);
-        return;
-      }
-      try {
-        const meta = await saveTexturePack(file);
-        setTexturePacks((prev) => [...prev, meta]);
-        setActivePackId(meta.id);
-      } catch (e) {
-        setError((e as Error).message);
-      }
-    },
-    [texturePacks, setActivePackId],
-  );
-
-  const handleDeletePack = useCallback(
-    async (id: string) => {
-      await deleteTexturePack(id);
-      setTexturePacks((prev) => prev.filter((p) => p.id !== id));
-      if (activePackId === id) setActivePackId(null);
-    },
-    [activePackId, setActivePackId],
-  );
-
-  const open = useCallback(async (job: () => Promise<Schematic>, src: Source) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const s = await job();
-      setSchematic(s);
-      setSource(src);
-      // The link's camera is applied by the viewport once the schematic is shown: keep it in the address meanwhile.
-      setPose(firstLoad.current ? (initial.camera ?? null) : null);
-      setHidden(new Set());
-      setHighlight(null);
-      const fromLink = firstLoad.current ? initial.slice : undefined;
-      if (fromLink) {
-        const size = { x: s.width, y: s.height, z: s.length }[fromLink.axis];
-        setSlice({ enabled: true, ...fromLink, value: Math.min(fromLink.value, size - 1) });
-      } else {
-        setSlice({ enabled: false, axis: 'y', value: s.height - 1, isolate: false });
-      }
-      firstLoad.current = false;
-      if (s.warnings.length) setError(s.warnings.join('\n'));
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') setError((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  /** What the user wanted to do when the schematic is not saved, waiting for the answer of the dialog. */
-  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
-  const unsaved = schematic !== null && source?.unsaved === true;
-  /** Runs `action` now, or after the user has decided what to do with the unsaved schematic. */
-  const guard = useCallback(
-    (action: () => void) => {
-      if (unsaved) setPendingLeave(() => action);
-      else action();
-    },
-    [unsaved],
-  );
-  // The browser asks too when the tab is closed or reloaded.
-  useEffect(() => {
-    if (!unsaved) return;
-    const onLeave = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', onLeave);
-    return () => window.removeEventListener('beforeunload', onLeave);
-  }, [unsaved]);
-
-  /** The main page: no schematic, no link parameters. */
-  const goHome = useCallback(() => {
-    setSchematic(null);
-    setSource(null);
-    setPose(null);
-    setHidden(new Set());
-    setHighlight(null);
-    setError(null);
-    setMeasureMode(false);
-    window.history.replaceState(null, '', appRoot());
-  }, []);
-
-  /** Saves the open schematic to a file; true if it was. */
-  const saveSchematic = useCallback(async (): Promise<boolean> => {
-    if (!schematic || !source) return false;
-    try {
-      await downloadSchematic(schematic, source.name);
-      setSource((s) => s && { ...s, unsaved: false });
-      return true;
-    } catch (e) {
-      setError((e as Error).message);
-      return false;
-    }
-  }, [schematic, source]);
-
-  const openUrl = useCallback(
-    (url: string) => {
-      const name = decodeURIComponent(url.split(/[?#]/)[0].split('/').pop() || url);
-      return open(() => loadFromUrl(url), { name, url });
-    },
-    [open],
-  );
   /** An empty schematic: it is a schematic of its own, unsaved only once something is put on it. */
   const createEmpty = useCallback(
     (width: number, height: number, length: number) =>
@@ -312,9 +118,8 @@ export default function App() {
         // An empty schematic is for the editor.
         setEditorToggled(true);
       }),
-    [guard, editor, open, t],
+    [guard, editor, open, t, setEditorToggled],
   );
-  const openFile = useCallback((f: File) => open(() => loadFromFile(f), { name: f.name }), [open]);
   /** The same, after the user has decided what to do with an unsaved schematic. */
   const openUrlGuarded = useCallback((url: string) => guard(() => void openUrl(url)), [guard, openUrl]);
   const openFileGuarded = useCallback((f: File) => guard(() => void openFile(f)), [guard, openFile]);
@@ -325,8 +130,12 @@ export default function App() {
   }, [pageTitle]);
 
   // The schematic the link asks for: loading starts after the first render, not inside the effect.
+  const linkOpened = useRef(false);
   useEffect(() => {
-    if (initial.url) void Promise.resolve().then(() => openUrl(initial.url!));
+    // Once: a second run of the effect (StrictMode in development) must not open it again over the first.
+    if (!initial.url || linkOpened.current) return;
+    linkOpened.current = true;
+    void Promise.resolve().then(() => openUrl(initial.url!));
   }, [openUrl]);
 
   // Keep the schematic, the view and the layout in the address bar (see src/app/url.ts).
@@ -347,107 +156,38 @@ export default function App() {
     if (link !== window.location.href) window.history.replaceState(null, '', link);
   }, [source, navMode, slice, pose, embed, sidebar, sidebarFromLink, dark, darkFromLink]);
 
-  useEffect(() => {
-    const onFs = () => setFullscreen(document.fullscreenElement !== null);
-    document.addEventListener('fullscreenchange', onFs);
-    return () => document.removeEventListener('fullscreenchange', onFs);
-  }, []);
-
-  const toggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void document.documentElement.requestFullscreen?.();
-  }, []);
-
-  const size = useMemo(
-    () => (schematic ? { x: schematic.width, y: schematic.height, z: schematic.length } : { x: 1, y: 1, z: 1 }),
-    [schematic],
-  );
-
-  const toggleSlice = useCallback(
-    () =>
-      setSlice((s) => ({
-        ...s,
-        enabled: !s.enabled,
-        value: s.enabled ? s.value : Math.min(s.value, size[s.axis] - 1),
-      })),
-    [size],
-  );
-  const stepSlice = useCallback(
-    (d: number) =>
-      setSlice((s) => ({ ...s, enabled: true, value: Math.max(0, Math.min(size[s.axis] - 1, s.value + d)) })),
-    [size],
-  );
-
-  // Hotkeys (as in shulkr).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e) || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (!schematic) return;
-      const exploring = navMode === 'explore' && document.pointerLockElement !== null;
-      const k = e.key;
-      if (k === '1') setNavMode('orbit');
-      else if (k === '2') setNavMode('plan');
-      else if (k === '3') setNavMode('explore');
-      else if (exploring) return;
-      else if (k === 'r' || k === 'R' || k === 'к' || k === 'К') viewportRef.current?.fit();
-      else if (e.code === 'KeyL') toggleSlice();
-      else if (e.code === 'KeyQ') viewportRef.current?.rotate(-1);
-      else if (e.code === 'KeyE') viewportRef.current?.rotate(1);
-      else if (e.code === 'KeyO') setOrtho((o) => !o);
-      else if (e.code === 'KeyG') setGrid((g) => !g);
-      else if (e.code === 'BracketRight') stepSlice(e.shiftKey ? 10 : 1);
-      else if (e.code === 'BracketLeft') stepSlice(e.shiftKey ? -10 : -1);
-      else if (e.code === 'KeyI') setSlice((s) => ({ ...s, enabled: true, isolate: !s.isolate }));
-      else if (e.code === 'KeyM') setSidebar((v) => !v);
-      else if (e.code === 'KeyF') toggleFullscreen();
-      else if (k === '?' || (e.code === 'Slash' && e.shiftKey)) setHelp((h) => !h);
-      else if (k === 'Escape') {
+  const viewerActions = useMemo<ViewerActions>(
+    () => ({
+      setNavMode,
+      fit: () => viewportRef.current?.fit(),
+      rotate: (d) => viewportRef.current?.rotate(d),
+      toggleSlice,
+      stepSlice,
+      isolateSlice,
+      toggleOrtho: settings.toggleOrtho,
+      toggleGrid: settings.toggleGrid,
+      toggleSidebar: () => setSidebar((v) => !v),
+      toggleFullscreen,
+      toggleHelp: () => setHelp((h) => !h),
+      escape: () => {
         if (!viewportRef.current?.clear()) setMeasureMode(false);
-      } else return;
-      e.preventDefault();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [schematic, navMode, toggleSlice, stepSlice, setOrtho, setGrid, setSidebar, toggleFullscreen]);
+      },
+    }),
+    [
+      toggleSlice,
+      stepSlice,
+      isolateSlice,
+      settings.toggleOrtho,
+      settings.toggleGrid,
+      setNavMode,
+      setSidebar,
+      toggleFullscreen,
+    ],
+  );
+  useViewerHotkeys(schematic, navMode, viewerActions);
 
-  // The editor works on the open schematic; its edits redraw the viewport and make the schematic unsaved.
-  useEffect(() => {
-    editor.attach(schematic);
-    if (import.meta.env.DEV) (window as unknown as { __editor: EditorController }).__editor = editor;
-  }, [editor, schematic]);
-  /** The schematic that is shown: an edit of another one (a plugin's result being made) is not drawn yet. */
-  const shownSchematic = useRef<Schematic | null>(null);
-  useEffect(() => {
-    shownSchematic.current = schematic;
-  }, [schematic]);
-  useEffect(() => {
-    editor.setOnEdit((box) => {
-      if (editor.schematic !== shownSchematic.current) return;
-      viewport?.refresh(box);
-      if (editor.schematic) setEditedStats({ schematic: editor.schematic, stats: blockStats(editor.schematic) });
-      setSource((s) => (s && !s.unsaved ? { ...s, unsaved: true } : s));
-    });
-  }, [editor, viewport]);
-  useEffect(() => {
-    if (!editorOn) editor.cancelPaste();
-  }, [editor, editorOn]);
-  // Editor hotkeys come before the viewer's (the capture phase), so that Ctrl+Z, ⇧Q and the like are the editor's.
-  useEffect(() => {
-    if (!editorOn || !schematic) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e) || e.altKey) return;
-      if (navMode === 'explore' && document.pointerLockElement !== null) return;
-      const done = editorKey(editor, e);
-      if (!done) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [editor, editorOn, schematic, navMode]);
+  useEditorHotkeys(editor, editorOn, schematic, navMode);
 
-  const loadedStats = useMemo(() => (schematic ? blockStats(schematic) : []), [schematic]);
-  const stats = editedStats && editedStats.schematic === schematic ? editedStats.stats : loadedStats;
   const nonAir = useMemo(() => stats.reduce((a, s) => a + s.count, 0), [stats]);
   const materials = useMemo(
     () => ({
@@ -457,120 +197,30 @@ export default function App() {
     }),
     [source, size, stats],
   );
-  const view: ViewState = useMemo(() => ({ slice, hidden, highlight }), [slice, hidden, highlight]);
-  const display: DisplayState = useMemo(
-    () => ({ grid, ortho, background, dark, animate, labels }),
-    [grid, ortho, background, dark, animate, labels],
-  );
-  const onError = useCallback((m: string) => setError(m), []);
+  const onError = useCallback((m: string) => setError(m), [setError]);
 
-  /** A plugin's 3D layer goes to the viewport (a call, not a read of the ref while rendering). */
-  const setPluginOverlay = useCallback(
-    (key: string, object: Parameters<ViewportHandle['setOverlay']>[1]) => viewport?.setOverlay(key, object),
-    [viewport],
-  );
-
-  const makeHost = useCallback(
-    (plugin: Plugin): PluginHost | null =>
-      schematic && {
-        schematic,
-        block: (x, y, z) => {
-          if (x < 0 || y < 0 || z < 0 || x >= schematic.width || y >= schematic.height || z >= schematic.length)
-            return { id: 0, meta: 0 };
-          const i = blockIndex(schematic, x, y, z);
-          return { id: schematic.blocks[i], meta: schematic.data[i] };
-        },
-        setOverlay: (object) => setPluginOverlay(plugin.id, object),
-        ...bytesOf(schematic, editor),
-      },
-    [schematic, setPluginOverlay, editor],
-  );
-
-  /** A plugin's window works with or without a schematic, and can open one. */
-  const makeWindowHost = useCallback(
-    (plugin: Plugin): PluginWindowHost => ({
-      schematic,
-      block: (x, y, z) => makeHost(plugin)?.block(x, y, z) ?? { id: 0, meta: 0 },
-      setOverlay: (object) => setPluginOverlay(plugin.id, object),
-      ...bytesOf(schematic, editor),
-      // What a plugin makes is made like anything else: an empty schematic, then its blocks put on it as one edit of the
-      // editor's history. So it is unsaved for the same reason (an edit), and Ctrl+Z takes the plugin's blocks away.
-      openSchematic: (s, name) =>
-        guard(() => {
-          const blank = blankLike(s);
-          editor.attach(blank);
-          editor.putBlocks(s);
-          void open(async () => blank, { name, unsaved: editor.history.canUndo });
-          // On a phone the window covers the screen: it gives way to the schematic the plugin has made.
-          if (window.matchMedia('(max-width: 639px)').matches) {
-            setPluginWindow(null);
-            setPluginOverlay(plugin.id, null);
-          }
-        }),
-    }),
-    [schematic, makeHost, open, guard, setPluginOverlay, editor],
-  );
-
-  const blockActions = useCallback(
-    (block: BlockRef): CardAction[] =>
-      plugins.flatMap((plugin) => {
-        const host = makeHost(plugin);
-        if (!host || !plugin.blockActions) return [];
-        return plugin.blockActions(block, host).map((a) => ({
-          key: `${plugin.id}:${a.id}`,
-          label: a.label,
-          icon: a.icon,
-          run: () => setPluginRun({ plugin, block, action: a.id }),
-        }));
-      }),
-    [plugins, makeHost],
-  );
-
-  /** What the plugins put into a window's slot, one node per plugin that has the slot. */
-  const slotNodes = useCallback(
-    <K extends keyof PluginSlots>(
-      slot: K,
-      props: Omit<React.ComponentProps<NonNullable<PluginSlots[K]>>, 'host'>,
-    ): React.ReactNode[] =>
-      plugins.flatMap((plugin) => {
-        const Slot = plugin.slots?.[slot] as React.ComponentType<Record<string, unknown>> | undefined;
-        const host = makeHost(plugin);
-        return Slot && host ? [<Slot key={`${plugin.id}:${slot}`} host={host} {...props} />] : [];
-      }),
-    [plugins, makeHost],
-  );
-  const infoSlots = useCallback((block: BlockRef) => slotNodes('blockInfo', { block }), [slotNodes]);
-  const measureSlots = useCallback((box: MeasureBox) => slotNodes('measure', { box }), [slotNodes]);
-
-  const windowPlugin = plugins.find((p) => p.id === pluginWindow && p.Window);
-  const pluginButtons = plugins.filter((p) => p.Window).map((p) => ({ id: p.id, name: p.name, icon: p.icon }));
-  const togglePluginWindow = useCallback(
-    (id: string) => {
-      if (pluginWindow) setPluginOverlay(pluginWindow, null);
-      setPluginWindow(pluginWindow === id ? null : id);
-    },
-    [pluginWindow, setPluginOverlay],
-  );
-
-  const closePlugin = useCallback(() => {
-    if (pluginRun) setPluginOverlay(pluginRun.plugin.id, null);
-    setPluginRun(null);
-  }, [pluginRun, setPluginOverlay]);
-
-  // A new schematic closes the plugin panel (its layer belongs to the old one).
-  const [runSchematic, setRunSchematic] = useState(schematic);
-  if (runSchematic !== schematic) {
-    setRunSchematic(schematic);
-    setPluginRun(null);
-  }
-
+  const {
+    pluginWindow,
+    windowPlugin,
+    pluginButtons,
+    togglePluginWindow,
+    makeHost,
+    makeWindowHost,
+    blockActions,
+    slotNodes,
+    infoSlots,
+    measureSlots,
+    pluginRun,
+    closePlugin,
+  } = usePluginHost({ schematic, editor, viewport, open, guard });
   const terrainHd =
-    activePackId === BUILTIN_HD_PACK.id || texturePacks.find((p) => p.id === activePackId)?.width === ATLAS_HD_SIZE;
+    packs.activePackId === BUILTIN_HD_PACK.id ||
+    packs.packs.find((p) => p.id === packs.activePackId)?.width === ATLAS_HD_SIZE;
   const fmt = new Intl.NumberFormat(i18n.language);
   const listSlots = slotNodes('blockList', { blocks: stats });
 
   return (
-    <TerrainUrlContext.Provider value={terrainUrl ?? null}>
+    <TerrainUrlContext.Provider value={packs.terrainUrl ?? null}>
       <TerrainHdContext.Provider value={terrainHd}>
         <TooltipProvider delay={300}>
           <div
@@ -615,7 +265,7 @@ export default function App() {
                       onClick={(e) => {
                         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                         e.preventDefault();
-                        if (schematic) guard(goHome);
+                        if (schematic) guard(doc.close);
                       }}
                     >
                       <CubeLogo />
@@ -637,7 +287,7 @@ export default function App() {
                     <PluginsMenu plugins={pluginButtons} openPlugin={pluginWindow} onPlugin={togglePluginWindow} />
                   )}
                   {schematic && (
-                    <Button variant="outline" size="sm" onClick={() => void saveSchematic()}>
+                    <Button variant="outline" size="sm" onClick={() => void doc.save()}>
                       <Download /> <span className="max-sm:sr-only">{t('app.download')}</span>
                     </Button>
                   )}
@@ -683,8 +333,7 @@ export default function App() {
                         size="xs"
                         className="-my-1 px-0"
                         onClick={() => {
-                          setHidden(new Set());
-                          setHighlight(null);
+                          clearFilter();
                         }}
                       >
                         {t('app.showAll')}
@@ -721,7 +370,7 @@ export default function App() {
                   navMode={navMode}
                   measureMode={measureMode}
                   showFps={showFps}
-                  terrainUrl={terrainUrl}
+                  terrainUrl={packs.terrainUrl}
                   hoverTips={hoverTips}
                   onMeasureDone={() => setMeasureMode(false)}
                   onExploreLock={setExploreLocked}
@@ -759,7 +408,7 @@ export default function App() {
                           slice={slice}
                           size={size}
                           onChange={setSlice}
-                          onClose={() => setSlice((s) => ({ ...s, enabled: false }))}
+                          onClose={closeSlice}
                           extra={slotNodes('slice', { slice })}
                         />
                       </div>
@@ -780,13 +429,7 @@ export default function App() {
                         editor={editorOn}
                         onEditor={() => setEditorToggled((v) => !v)}
                         display={display}
-                        onDisplay={(d) => {
-                          setGrid(d.grid);
-                          setOrtho(d.ortho);
-                          setBackground(d.background);
-                          setAnimate(d.animate);
-                          setLabels(d.labels);
-                        }}
+                        onDisplay={settings.applyDisplay}
                         onReset={() => viewportRef.current?.fit()}
                         showFps={showFps}
                         onShowFps={setShowFps}
@@ -795,11 +438,11 @@ export default function App() {
                         onHelp={() => setHelp(true)}
                         fullscreen={fullscreen}
                         onFullscreen={toggleFullscreen}
-                        texturePacks={texturePacks}
-                        activePackId={activePackId}
-                        onSelectPack={setActivePackId}
-                        onUploadPack={(f) => void handleUploadPack(f)}
-                        onDeletePack={(id) => void handleDeletePack(id)}
+                        texturePacks={packs.packs}
+                        activePackId={packs.activePackId}
+                        onSelectPack={packs.select}
+                        onUploadPack={(f) => void packs.upload(f)}
+                        onDeletePack={(id) => void packs.remove(id)}
                       />
                     </div>
                   </>
@@ -855,15 +498,7 @@ export default function App() {
               )}
             </div>
             <HotkeysDialog open={help} onOpenChange={setHelp} />
-            <UnsavedDialog
-              open={pendingLeave !== null}
-              onCancel={() => setPendingLeave(null)}
-              onDiscard={() => {
-                const action = pendingLeave;
-                setPendingLeave(null);
-                action?.();
-              }}
-            />
+            <UnsavedDialog open={doc.pendingLeave !== null} onCancel={doc.cancelLeave} onDiscard={doc.confirmLeave} />
             <OpenDialog
               open={openDialog}
               onOpenChange={setOpenDialog}

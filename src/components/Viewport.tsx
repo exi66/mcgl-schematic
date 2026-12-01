@@ -10,9 +10,9 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { blockDef, blockDescription, blockName } from '../blocks/pool';
+import { boxGesture, grabGesture, type Gesture } from '../editor/gestures';
 import { TOOLS } from '../editor/tools';
-import { copyBox, type Clip } from '../editor/clip';
-import { boxOf, type Box } from '../schematic/box';
+import type { Box } from '../schematic/box';
 import type { EditorController } from '../editor/controller';
 import type { Cell } from '../render/overlays';
 import { Viewer, type CameraPose, type DisplayState, type NavMode, type ViewState } from '../render/viewer';
@@ -137,16 +137,8 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
   const [measure, setMeasure] = useState<{ a: Cell; b: Cell } | null>(null);
   const [locked, setLocked] = useState(false);
   const [, setTick] = useState(0);
-  const drag = useRef<{
-    x: number;
-    y: number;
-    measuring: boolean;
-    a?: Cell;
-    b?: Cell;
-    moved: boolean;
-    /** Dragging the selected region: where the plane was grabbed, the box and the clip. */
-    grab?: { gx: number; gz: number; planeY: number; box: Box; clip: Clip };
-  } | null>(null);
+  /** The press that is going on: where it started, whether it went further than a click, and its gesture. */
+  const drag = useRef<{ x: number; y: number; moved: boolean; gesture?: Gesture } | null>(null);
   // The editor: its state redraws the viewport; clicks go to it unless the user explores.
   const editVersion = useSyncExternalStore(editor ? editor.subscribe : noSubscribe, editor ? editor.getSnapshot : zero);
   const ed = editor && navMode !== 'explore' ? editor : null;
@@ -314,70 +306,39 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
     v.setHover(hit);
   });
 
-  const measureTo = useRafThrottle((clientX: number, clientY: number) => {
-    const v = viewerRef.current;
-    const d = drag.current;
-    if (!v || !d?.a) return;
-    const hit = v.pickCell(clientX, clientY);
-    if (hit) {
-      d.b = hit;
-      if (!ed) setMeasure({ a: d.a, b: hit });
-      v.setMeasure(d.a, hit);
-    }
-  });
-
-  /** The region follows the cursor over the horizontal plane through the grabbed point (a ghost; the drop moves it). */
-  /** How far the dragged region has come (cells). */
-  const grabShift = useRef({ dx: 0, dz: 0 });
-  const moveTo = useRafThrottle((clientX: number, clientY: number) => {
-    const v = viewerRef.current;
-    const g = drag.current?.grab;
-    if (!v || !schematic || !g) return;
-    const p = v.pickPlaneAt(clientX, clientY, g.planeY);
-    if (!p) return;
-    const { box } = g;
-    // The region stays inside the schematic.
-    const dx = Math.max(-box.x0, Math.min(schematic.width - 1 - box.x1, Math.floor(p.x) - Math.floor(g.gx)));
-    const dz = Math.max(-box.z0, Math.min(schematic.length - 1 - box.z1, Math.floor(p.z) - Math.floor(g.gz)));
-    grabShift.current = { dx, dz };
-    v.setPasteGhost(g.clip, { x: box.x0 + dx, y: box.y0, z: box.z0 + dz });
-  });
+  /** The gesture follows the pointer, once a frame at most. */
+  const gestureMove = useRafThrottle((clientX: number, clientY: number) =>
+    drag.current?.gesture?.move(clientX, clientY),
+  );
 
   const onPointerDown = (e: React.PointerEvent) => {
     const v = viewerRef.current;
     if (!v || !schematic || e.button !== 0 || navMode === 'explore') return;
+    drag.current = { x: e.clientX, y: e.clientY, moved: false };
     // The move tool: grabbing the selected region drags it (anywhere else the mouse is the viewer's).
-    if (ed && !ed.paste && TOOLS[ed.tool].grabs && !e.shiftKey && !measureMode && ed.selection) {
-      const box = ed.selection;
-      if (v.rayHitsBox(e.clientX, e.clientY, box)) {
-        const planeY = (box.y0 + box.y1 + 1) / 2;
-        const p = v.pickPlaneAt(e.clientX, e.clientY, planeY);
-        const clip = copyBox(schematic, box);
-        if (p && clip) {
-          drag.current = {
-            x: e.clientX,
-            y: e.clientY,
-            measuring: false,
-            moved: false,
-            grab: { gx: p.x, gz: p.z, planeY, box, clip },
-          };
-          grabShift.current = { dx: 0, dz: 0 };
-          v.setControlsEnabled(false);
-          setHover(null);
-          v.setHover(null);
-          return;
-        }
+    if (ed && !ed.paste && TOOLS[ed.tool].grabs && !e.shiftKey && !measureMode) {
+      const g = grabGesture(v, ed, schematic, e.clientX, e.clientY);
+      if (g) {
+        drag.current.gesture = g;
+        v.setControlsEnabled(false);
+        setHover(null);
+        v.setHover(null);
+        return;
       }
     }
-    const measuring = !ed?.paste && (e.shiftKey || measureMode || !!(ed && TOOLS[ed.tool].selects));
-    drag.current = { x: e.clientX, y: e.clientY, measuring, moved: false };
-    if (measuring) {
-      const hit = v.pickCell(e.clientX, e.clientY);
-      if (hit) {
-        drag.current.a = hit;
+    // A box: the selection in the editor, the measurement otherwise.
+    if (!ed?.paste && (e.shiftKey || measureMode || (ed && TOOLS[ed.tool].selects))) {
+      const a = v.pickCell(e.clientX, e.clientY);
+      drag.current.gesture = boxGesture(v, a, {
+        onBox: ed ? undefined : (p, q) => setMeasure({ a: p, b: q }),
+        finish: (box) => {
+          // In the editor the box (or a clicked block, or nothing) is the selection.
+          if (ed) ed.setSelection(box);
+          if (box) onMeasureDone();
+        },
+      });
+      if (a) {
         v.setControlsEnabled(false);
-        if (!ed) setMeasure({ a: hit, b: hit });
-        v.setMeasure(hit, hit);
         setHover(null);
         v.setHover(null);
       }
@@ -388,8 +349,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
     const d = drag.current;
     if (d) {
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) d.moved = true;
-      if (d.grab) moveTo(e.clientX, e.clientY);
-      else if (d.measuring && d.a) measureTo(e.clientX, e.clientY);
+      gestureMove(e.clientX, e.clientY);
       return;
     }
     if (navMode !== 'explore') hoverAt(e.clientX, e.clientY);
@@ -401,16 +361,8 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
     drag.current = null;
     if (!v || !d || !schematic) return;
     v.setControlsEnabled(true);
-    if (d.grab) {
-      v.setPasteGhost(null);
-      const { dx, dz } = grabShift.current;
-      if (ed && (dx !== 0 || dz !== 0)) ed.moveSelection(dx, 0, dz);
-      return;
-    }
-    if (d.measuring) {
-      // In the editor the box (or a clicked block, or nothing) is the selection.
-      if (ed) ed.setSelection(d.a ? boxOf(d.a, d.b ?? d.a) : null);
-      if (d.a) onMeasureDone();
+    if (d.gesture) {
+      d.gesture.up(d.moved);
       return;
     }
     if (d.moved || navMode === 'explore') return;

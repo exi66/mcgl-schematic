@@ -12,6 +12,7 @@ import {
 import { boxOf } from '../src/schematic/box';
 import { EditorController } from '../src/editor/controller';
 import { editorKey } from '../src/editor/keys';
+import { boxGesture, grabGesture } from '../src/editor/gestures';
 import { EditHistory } from '../src/editor/history';
 import { transformMeta } from '../src/editor/meta';
 import { blankLike, blockIndex, type Schematic } from '../src/schematic/schematic';
@@ -255,5 +256,42 @@ describe('editor keys', () => {
     expect(editorKey(ed, key('Escape'))).toBe(true);
     expect(ed.selection).toBeNull();
     expect(editorKey(ed, key('KeyJ'))).toBe(false);
+  });
+});
+
+describe('gestures', () => {
+  const fake = (cells: Record<string, { x: number; y: number; z: number }>, plane = { x: 0, z: 0 }) => ({
+    pickCell: (x: number, y: number) => cells[`${x},${y}`] ?? null,
+    pickPlaneAt: () => plane,
+    rayHitsBox: () => true,
+    setMeasure: () => {},
+    setPasteGhost: () => {},
+  });
+
+  it('a box gesture finishes with the box between the corners, or null on nothing', () => {
+    const v = fake({ '1,1': { x: 4, y: 0, z: 2 } });
+    let got: unknown = 'none';
+    const g = boxGesture(v, { x: 1, y: 0, z: 1 }, { finish: (b) => (got = b) });
+    g.move(1, 1);
+    g.up(true);
+    expect(got).toEqual({ x0: 1, y0: 0, z0: 1, x1: 4, y1: 0, z1: 2 });
+    boxGesture(v, null, { finish: (b) => (got = b) }).up(false);
+    expect(got).toBeNull();
+  });
+
+  it('a grab gesture moves the selected region by the dragged cells, inside the schematic', () => {
+    const s = schematic(10, 1, 10);
+    s.blocks[blockIndex(s, 1, 0, 1)] = 7;
+    const ed = new EditorController();
+    ed.attach(s);
+    ed.setSelection(boxOf({ x: 1, y: 0, z: 1 }, { x: 1, y: 0, z: 1 }));
+    let plane = { x: 1.5, z: 1.5 };
+    const v = { ...fake({}), pickPlaneAt: () => plane };
+    const g = grabGesture(v, ed, s, 0, 0)!;
+    plane = { x: 4.5, z: 1.5 };
+    g.move(0, 0);
+    g.up(true);
+    expect(at(s, 1, 0, 1)[0]).toBe(0);
+    expect(at(s, 4, 0, 1)[0]).toBe(7);
   });
 });

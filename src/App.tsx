@@ -1,5 +1,5 @@
 import { Download, FolderOpen, Moon, PanelLeftClose, PanelLeftOpen, Sun } from 'lucide-react';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { appRoot, readUrlState, viewLink } from './app/url';
 import { ATLAS_HD_SIZE } from './render/atlas';
@@ -18,7 +18,7 @@ import { useDocument } from './app/use-document';
 import { useEditorBridge } from './app/use-editor-bridge';
 import { useViewState } from './app/use-view-state';
 import { useDisplaySettings } from './app/use-display-settings';
-import { Viewport, type ViewportHandle } from './components/Viewport';
+import type { ViewportHandle } from './components/Viewport';
 import { usePluginHost } from './app/use-plugin-host';
 import { blankLike } from './schematic/schematic';
 import { useEditorHotkeys, useViewerHotkeys, type ViewerActions } from './app/hotkeys';
@@ -38,6 +38,9 @@ import { z } from 'zod';
 import { CubeLogo } from './components/CubeLogo';
 
 const EXAMPLE = `${import.meta.env.BASE_URL}examples/all-blocks.schematic`;
+/** The viewport brings three.js with it: it is loaded when a schematic is shown, not with the welcome page. */
+const Viewport = lazy(() => import('./components/Viewport').then((m) => ({ default: m.Viewport })));
+
 const initial = readUrlState();
 
 /** A wide screen with a mouse has room for the list of blocks beside the scene; on a phone (also turned sideways) it starts closed. */
@@ -85,6 +88,9 @@ export default function App() {
   const settings = useDisplaySettings(dark);
   const { display, showFps, setShowFps, hoverTips, setHoverTips } = settings;
   const packs = useTexturePacks(setError);
+  /** The viewport (three.js) is loaded when there is something to show, and then stays. */
+  const [viewportWanted, setViewportWanted] = useState(false);
+  if (!viewportWanted && (schematic || loading)) setViewportWanted(true);
   const viewportRef = useRef<ViewportHandle | null>(null);
   /** The same handle as state, for what is built while rendering. */
   const [viewport, setViewport] = useState<ViewportHandle | null>(null);
@@ -362,26 +368,30 @@ export default function App() {
                 </aside>
               )}
               <main className="relative min-h-0 min-w-0 flex-1">
-                <Viewport
-                  ref={bindViewport}
-                  schematic={schematic}
-                  view={view}
-                  display={display}
-                  navMode={navMode}
-                  measureMode={measureMode}
-                  showFps={showFps}
-                  terrainUrl={packs.terrainUrl}
-                  hoverTips={hoverTips}
-                  onMeasureDone={() => setMeasureMode(false)}
-                  onExploreLock={setExploreLocked}
-                  onError={onError}
-                  blockActions={blockActions}
-                  infoSlots={infoSlots}
-                  measureSlots={measureSlots}
-                  initialPose={initial.camera}
-                  onPose={onPose}
-                  editor={editorOn && schematic ? editor : null}
-                />
+                {viewportWanted && (
+                  <Suspense fallback={null}>
+                    <Viewport
+                      ref={bindViewport}
+                      schematic={schematic}
+                      view={view}
+                      display={display}
+                      navMode={navMode}
+                      measureMode={measureMode}
+                      showFps={showFps}
+                      terrainUrl={packs.terrainUrl}
+                      hoverTips={hoverTips}
+                      onMeasureDone={() => setMeasureMode(false)}
+                      onExploreLock={setExploreLocked}
+                      onError={onError}
+                      blockActions={blockActions}
+                      infoSlots={infoSlots}
+                      measureSlots={measureSlots}
+                      initialPose={initial.camera}
+                      onPose={onPose}
+                      editor={editorOn && schematic ? editor : null}
+                    />
+                  </Suspense>
+                )}
                 {schematic && (
                   <>
                     <Frame

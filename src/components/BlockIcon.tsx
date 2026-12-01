@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { blockDef, type RenderKind, type Side } from '../blocks/pool';
 import { tileX, tileY } from '../render/atlas';
-import { getModelIcon, peekModelIcon } from '../render/model-icons';
+import { getModelIcon, peekModelIcon } from '../render/model-icons-lazy';
 import { FX_SLOTS } from '../render/texfx';
 import { cn } from '@/lib/utils';
 

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode, ComponentProps, ComponentType } from 'react';
 import type { CardAction, ViewportHandle } from '../components/Viewport';
 import type { EditorController } from '../editor/controller';
@@ -51,6 +51,12 @@ export function usePluginHost({ schematic, editor, viewport, open, guard }: Plug
     [viewport],
   );
 
+  /** The open schematic, for hosts that outlive it (a plugin may keep one for an animation). */
+  const openSchematicRef = useRef(schematic);
+  useEffect(() => {
+    openSchematicRef.current = schematic;
+  }, [schematic]);
+
   const makeHost = useCallback(
     (plugin: Plugin): PluginHost | null =>
       schematic && {
@@ -61,7 +67,11 @@ export function usePluginHost({ schematic, editor, viewport, open, guard }: Plug
           const i = blockIndex(schematic, x, y, z);
           return { id: schematic.blocks[i], meta: schematic.data[i] };
         },
-        setOverlay: (object) => setPluginOverlay(plugin.id, object),
+        setOverlay: (object) => {
+          if (openSchematicRef.current === schematic) setPluginOverlay(plugin.id, object);
+        },
+        // three.js comes with the viewport: not part of the first load
+        model: async (name) => (await import('../render/entity-model')).loadEntityModel(name),
         ...bytesOf(schematic, editor),
       },
     [schematic, setPluginOverlay, editor],

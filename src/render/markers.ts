@@ -74,15 +74,21 @@ export class Markers {
     this.requestRender();
   }
 
+  /** Removes every plugin's layer (they belong to the schematic they were made for). */
+  clearPluginOverlays(): void {
+    for (const key of [...this.pluginOverlays.keys()]) this.setPluginOverlay(key, null);
+  }
+
   /** A plugin's 3D layer: shows, replaces or (null) removes the object under the plugin's key. */
   setPluginOverlay(key: string, object: THREE.Object3D | null): void {
     const old = this.pluginOverlays.get(key);
-    if (old) {
+    // The same object again: the plugin has changed it in place and wants it drawn.
+    if (old && old !== object) {
       this.scene.remove(old);
       disposeObject(old);
       this.pluginOverlays.delete(key);
     }
-    if (object) {
+    if (object && object !== old) {
       this.pluginOverlays.set(key, object);
       this.scene.add(object);
     }

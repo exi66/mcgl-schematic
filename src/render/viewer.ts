@@ -265,6 +265,7 @@ export class Viewer {
   /** Sets a new schematic and frames it. */
   async setSchematic(s: Schematic, state: ViewState): Promise<void> {
     this.schematic = s;
+    this.markers.clearPluginOverlays();
     this.setMeasure(null);
     this.setSelected(null);
     await this.assets.ready;

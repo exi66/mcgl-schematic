@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 // The small controls plugin windows are made of: a captioned field, a segmented choice, a whole number input.
@@ -54,6 +55,7 @@ export function NumberField({
   onChange,
   label,
   placeholder,
+  className,
 }: {
   value: number;
   min: number;
@@ -61,6 +63,8 @@ export function NumberField({
   onChange: (v: number) => void;
   label: string;
   placeholder?: string;
+  /** Over the field's own classes (it is narrow and centred by default). */
+  className?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   return (
@@ -72,7 +76,7 @@ export function NumberField({
       value={draft ?? (placeholder !== undefined && value === 0 ? '' : String(value))}
       placeholder={placeholder}
       aria-label={label}
-      className="h-8 w-24 text-center text-xs tabular-nums md:text-xs"
+      className={cn('h-8 w-24 text-center text-xs tabular-nums md:text-xs', className)}
       onChange={(e) => {
         const text = e.target.value;
         setDraft(text);

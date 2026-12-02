@@ -27,6 +27,8 @@ export interface PathOptions {
   color?: string;
   /** Colour of the head (default white). */
   headColor?: string;
+  /** Instead of the ball: what moves along the path. It is put at the centre of the cell the head is in. */
+  head?: THREE.Object3D;
   markers?: readonly Marker[];
 }
 
@@ -84,7 +86,7 @@ export class PathOverlay {
   readonly duration: number;
   private readonly line: THREE.Line;
   private readonly positions: Float32Array;
-  private readonly head: THREE.Mesh;
+  private readonly head: THREE.Object3D;
 
   constructor(
     private readonly points: readonly PathPoint[],
@@ -100,11 +102,14 @@ export class PathOverlay {
     );
     this.line.renderOrder = 25;
     this.line.frustumCulled = false;
-    this.head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.3, 16, 12),
-      new THREE.MeshBasicMaterial({ color: options.headColor ?? '#ffffff', depthTest: false }),
-    );
-    this.head.renderOrder = 26;
+    if (options.head) this.head = options.head;
+    else {
+      this.head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.3, 16, 12),
+        new THREE.MeshBasicMaterial({ color: options.headColor ?? '#ffffff', depthTest: false }),
+      );
+      this.head.renderOrder = 26;
+    }
     this.object.add(this.line, this.head);
     for (const m of options.markers ?? []) this.addMarker(m);
     this.setTime(0);

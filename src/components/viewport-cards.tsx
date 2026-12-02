@@ -162,7 +162,8 @@ export function InfoCard({
       title={blockName(block.id, block.meta)}
       onClose={onClose}
       closeLabel={t('block.deselect')}
-      bodyClassName="p-3 text-xs"
+      // plugins may make the card tall: it scrolls instead of leaving a low screen
+      bodyClassName="max-h-[calc(100dvh-11rem)] overflow-y-auto p-3 text-xs"
     >
       <div className="flex items-center gap-2.5">
         <BlockIcon id={block.id} meta={block.meta} size={32} />

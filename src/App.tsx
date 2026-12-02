@@ -38,6 +38,8 @@ import { z } from 'zod';
 import { CubeLogo } from './components/CubeLogo';
 
 const EXAMPLE = `${import.meta.env.BASE_URL}examples/all-blocks.schematic`;
+/** Five colliders for the БАК particle plugin (src/plugins/bak). */
+const EXAMPLE_BAK = `${import.meta.env.BASE_URL}examples/bak.schematic`;
 /** The viewport brings three.js with it: it is loaded when a schematic is shown, not with the welcome page. */
 const Viewport = lazy(() => import('./components/Viewport').then((m) => ({ default: m.Viewport })));
 
@@ -488,6 +490,7 @@ export default function App() {
                     loading={loading}
                     onOpen={() => setOpenDialog(true)}
                     onExample={() => void openUrl(EXAMPLE)}
+                    onExampleBak={() => void openUrl(EXAMPLE_BAK)}
                   />
                 )}
                 {dragging && (
@@ -525,7 +528,17 @@ export default function App() {
   );
 }
 
-function Welcome({ loading, onOpen, onExample }: { loading: boolean; onOpen: () => void; onExample: () => void }) {
+function Welcome({
+  loading,
+  onOpen,
+  onExample,
+  onExampleBak,
+}: {
+  loading: boolean;
+  onOpen: () => void;
+  onExample: () => void;
+  onExampleBak: () => void;
+}) {
   const { t } = useTranslation();
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-background p-4">
@@ -548,6 +561,9 @@ function Welcome({ loading, onOpen, onExample }: { loading: boolean; onOpen: () 
           </Button>
           <Button variant="outline" onClick={onExample} disabled={loading}>
             {t('welcome.example')}
+          </Button>
+          <Button variant="outline" onClick={onExampleBak} disabled={loading}>
+            {t('welcome.exampleBak')}
           </Button>
         </div>
       </div>

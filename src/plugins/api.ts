@@ -21,8 +21,16 @@ export interface PluginHost {
   readonly schematic: Schematic;
   /** Block at a cell; id 0 — air or outside the schematic. */
   block(x: number, y: number, z: number): { id: number; meta: number };
-  /** Shows, replaces or clears (null) this plugin's 3D layer in the scene. */
+  /**
+   * Shows, replaces or clears (null) this plugin's 3D layer in the scene; the same object again redraws it after a
+   * change in place. The app removes the layer when another schematic is shown, and ignores a host of an old one.
+   */
   setOverlay(object: Object3D | null): void;
+  /**
+   * A model of the game's entity (public/assets/models/<name>) to put into a layer: its origin is the bottom centre of
+   * a cell. A fresh object every call.
+   */
+  model(name: string): Promise<Object3D>;
   /**
    * The open schematic as a .schematic file (gzipped NBT), as it is now, edits included; null when none is open. For
    * handing it to a service or saving it.

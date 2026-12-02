@@ -39,13 +39,15 @@ browser (Playwright): `?url=./examples/all-blocks.schematic`, the dev build expo
 - **Names** shown to the user come from the game's item info (`src/blocks/iteminfo.json`, generated from the
   client's `ahiteminf.ini`, format `id|meta|name|description`).
 - **shadcn components are generated, never hand-written or edited.** Add them with
-  `pnpm dlx shadcn@latest add <name>` (preset `b5KtPvff6`, style `base-sera`, Base UI primitives) into
+  `pnpm dlx shadcn@latest add <name>` (preset `b1oVxvbE`, style `base-sera`, Base UI primitives) into
   `src/components/ui/`. Our own components live in `src/components/` and use them. If a shadcn component exists
   for a control (button, switch, toggle, toggle-group, slider, tooltip, popover, dialog, input, label, kbd,
   scroll-area, separator…), use it instead of a hand-made one.
 - **Theme comes from the starter** (github.com/exi66/starter, shadcn registry `@exi/theme`). Never edit the theme
   part of `src/index.css` (everything above the "mcgl-schematic: project styles" comment); change it in the starter
-  and reinstall: `pnpm dlx shadcn@latest add @exi/theme --overwrite`. Project CSS goes below that comment.
+  and reinstall: `pnpm dlx shadcn@latest add @exi/theme --overwrite`. The theme is the full
+  palette (colours, radius, focus ring, font) and needs no preset applied first; the preset only sets component style.
+  Project CSS goes below that comment.
   `src/index.css` is not formatted by prettier on purpose (the CLI would duplicate reformatted rules).
 - **Every user-facing string goes through i18n** (`t()` from react-i18next; `i18next.t()` outside React).
   Source: `src/messages/ru.json`, keys are typed from it. Not translated: block names (game data from the client)

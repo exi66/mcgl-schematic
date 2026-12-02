@@ -8,8 +8,8 @@ export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
   server: {
-    // The dev server of the app asks mc.sinair.net for the data of the БАК import (the site does not allow other
-    // sites to read it, a proxy is not another site): /sinair/<path> → https://mc.sinair.net/<path>. Not in the build.
+    // The dev server of the app asks mc.sinair.net for the data of the БАК import through a proxy (the site allows the
+    // published page, not localhost): /sinair/<path> → https://mc.sinair.net/<path>. Not in the build.
     proxy: {
       '/sinair': {
         target: 'https://mc.sinair.net',

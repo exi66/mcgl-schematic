@@ -35,7 +35,6 @@ export function LhcWindow({ host }: PluginWindowProps) {
   const result = useMemo(() => read(text), [text]);
   const ok = result && 'built' in result ? result : null;
 
-  /** The site does not let other sites read its data (only the dev server has a proxy), so the browser may refuse. */
   const load = async () => {
     if (!code) return;
     setLoading(true);

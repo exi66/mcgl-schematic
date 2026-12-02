@@ -31,7 +31,7 @@ browser (Playwright): `?url=./examples/all-blocks.schematic`, the dev build expo
 - **Faithful to the game client.** Rendering is ported from the client's code (RenderBlocks, block classes,
   texture FX, XML models), not invented. When adding a block, find its class in the client: texture per side and
   meta, render type, bounds, connections. Write down where a behaviour came from in a comment.
-- **Atlas** `public/assets/terrain.png` is the client's `terrain.png` from `original.jar`, copied as is. Slot →
+- **Atlas** `public/assets/terrain.png` is the client's `terrain.png`, copied as is. Slot →
   pixel: `src/render/atlas.ts` (two 16×32 halves). Animated slots are generated at runtime
   (`src/render/texfx.ts`, ported non-HD texture effects). `public/assets/terrain-hd.png` (2048×2048) is the built-in
   HD option of the texture pack menu (`BUILTIN_HD_PACK` in `src/lib/texturepacks.ts`). A custom terrain.png must be 512×512 or 2048×2048, nothing else. With an HD atlas the models that have
@@ -84,7 +84,13 @@ src/plugins/     plugin contract (api.ts), sdk/ (what plugins build on: Schemati
                  (floating, opened from the plugins menu; works without a schematic and can open one with
                  `host.openSchematic`). mapart/ — picture → map plugin: colors.json (the game's minimap colour table),
                  minimap.ts (the map of a schematic), convert.ts (colour matching, dither), build.ts (schematic)
-                 lhc/ — БАК import: a scheme of the LHCreator editor (mc.sinair.net) → a schematic (see its README.md)
+                 bak/ — BAK particle: rings in a terminal's card, a player in a source's card; the flight is computed by a
+                 separate hidden service (`VITE_BAK_API_URL`; do not put the simulation rules into this repo), off until
+                 the user agrees in its window to send the schematic. Service: `POST /v1/simulate` (answer checked in api.ts),
+                 CORS for the published site and localhost:5173 only; the particle is the game's `particle` model at 1.1;
+                 example: public/examples/bak.schematic
+                 lhc/ — БАК import: a scheme of the LHCreator editor (mc.sinair.net) → a schematic (formats: comments in its
+                 scheme.ts and convert.ts)
 src/app/         loading, file picker, URL state (url.ts: every link parameter), material list export
                  (Markdown / forum BBCode), document.ts (`DocumentStore`: the open schematic, source, unsaved, `guard`; no React) with its hook use-document.ts, use-editor-bridge.ts, use-view-state.ts (camera pose, slice, hidden / highlighted blocks), use-display-settings.ts, use-plugin-host.tsx (plugin hosts, window, slots), hotkeys.ts (viewer and editor keys), source.ts
 scripts/         test scene and icon generation (run with tsx)

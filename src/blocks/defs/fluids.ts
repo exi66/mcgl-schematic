@@ -9,7 +9,7 @@ for (const [flowing, still, kind, name, base, color] of [
   [97, 98, 'plasma', 'Плазма', 16 * 16 + 13, '#9a5cf0'],
   [143, 144, 'oil', 'Нефть', 18 * 16 + 13, '#2b2420'],
 ] as const) {
-  // Plasma and oil have the names swapped in the server code (*Still = flowing); ids decide.
+  // Plasma and oil have the names swapped in the game's names (*Still = flowing); ids decide.
   for (const [id, state] of [
     [flowing, 'текущая'],
     [still, 'стоячая'],

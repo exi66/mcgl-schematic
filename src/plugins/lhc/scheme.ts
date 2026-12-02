@@ -27,8 +27,8 @@ export class LhcError extends Error {}
 export const schemeDataUrl = (code: string): string => `${SITE}scheme.php?type=get&link=${encodeURIComponent(code)}`;
 
 /**
- * Where the app fetches a scheme from. The site does not let other sites read its data, so only the dev server (it has
- * a proxy, see vite.config.ts) can; elsewhere the answer is the site's own URL, and the browser refuses.
+ * Where the app fetches a scheme from: the site allows the published page to read it; the dev server goes through its
+ * proxy (see vite.config.ts).
  */
 export const schemeFetchUrl = (code: string): string =>
   import.meta.env.DEV ? `/sinair/scheme.php?type=get&link=${encodeURIComponent(code)}` : schemeDataUrl(code);

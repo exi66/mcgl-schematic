@@ -49,7 +49,7 @@ export type Group = 'base' | 'bak' | 'producer' | 'machines' | 'factory' | 'flui
 
 export interface BlockDef {
   id: number;
-  key: string; // name in the server code
+  key: string; // the block's name in the game
   name: string; // Russian name
   group: Group;
   render: RenderKind;

@@ -1,9 +1,9 @@
-// The service that computes the particles (its URL: VITE_BAK_API_URL). The rules of the simulation live there; the
+// The simulation service (its URL: VITE_SIMULATED_API_URL), its БАК branch. The rules of the simulation live there; the
 // app sends the schematic and the rings of the terminals and draws what comes back.
 
 import { z } from 'zod';
 
-export const API_URL: string = import.meta.env.VITE_BAK_API_URL ?? 'https://bak-plugin.mcgl.exi.moe';
+export const API_URL: string = import.meta.env.VITE_SIMULATED_API_URL ?? 'https://simulated-plugin.mcgl.exi.moe';
 
 const cell = z.object({ x: z.number(), y: z.number(), z: z.number() });
 
@@ -63,7 +63,7 @@ const TIMEOUT_MS = 20_000;
 export async function simulate({ schematic, at, terminals }: SimulateRequest): Promise<SimulateResponse> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/v1/simulate`, {
+    res = await fetch(`${API_URL}/v1/bak/simulate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ schematic: base64(schematic), at: { x: at.x, y: at.y, z: at.z }, terminals }),

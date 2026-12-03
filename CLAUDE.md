@@ -85,8 +85,8 @@ src/plugins/     plugin contract (api.ts), sdk/ (what plugins build on: Schemati
                  `host.openSchematic`). mapart/ — picture → map plugin: colors.json (the game's minimap colour table),
                  minimap.ts (the map of a schematic), convert.ts (colour matching, dither), build.ts (schematic)
                  bak/ — BAK particle: rings in a terminal's card, a player in a source's card; the flight is computed by a
-                 separate hidden service (`VITE_BAK_API_URL`; do not put the simulation rules into this repo), off until
-                 the user agrees in its window to send the schematic. Service: `POST /v1/simulate` (answer checked in api.ts),
+                 separate hidden simulation service, shared by future simulations (explosion, water; `VITE_SIMULATED_API_URL`; do not put the simulation rules into this repo), off until
+                 the user agrees in its window to send the schematic. Service: `POST /v1/bak/simulate`, a branch per simulation (answer checked in api.ts),
                  CORS for the published site and localhost:5173 only; the particle is the game's `particle` model at 1.1;
                  example: public/examples/bak.schematic
                  lhc/ — БАК import: a scheme of the LHCreator editor (mc.sinair.net) → a schematic (formats: comments in its

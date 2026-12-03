@@ -1,3 +1,4 @@
+import { box, FULL } from '../../render/faces';
 import { all, def } from '../define';
 
 // ── 4.1 Base and light ────────────────────────────────────────────────────────
@@ -12,7 +13,21 @@ def({
   pass: 'cutout',
   color: '#f4e9a8',
 });
-def({ id: 89, key: 'glowStone', name: 'Светокамень', group: 'base', render: 'cube', tex: all(105), color: '#d9b25c' });
+// Glowstone 89 (render type 127): meta 0 the usual one, 1 white, 2 violet, 3 diamond. Meta 4 is a glass cube with a
+// small usual glowstone (4/16 in from every side) in it. It is not an opaque cube.
+const GLOWSTONE_TEX = [105, 186, 187, 188, 912];
+const GLOWSTONE_CORE = box(0.25, 0.25, 0.25, 0.75, 0.75, 0.75);
+def({
+  id: 89,
+  key: 'glowStone',
+  name: 'Светокамень',
+  group: 'base',
+  render: 'boxes',
+  tex: (_s, m) => GLOWSTONE_TEX[m] ?? 105,
+  opaque: false,
+  boxes: (_v, _x, _y, _z, m) => (m === 4 ? [{ ...GLOWSTONE_CORE, tex: all(105) }, FULL] : [FULL]),
+  color: '#d9b25c',
+});
 def({
   id: 20,
   key: 'glass',

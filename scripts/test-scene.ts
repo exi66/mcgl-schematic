@@ -47,6 +47,8 @@ export function variants(d: BlockDef): number[] {
     case 237:
     case 238:
       return range(0, 15);
+    case 89: // glowstone: colours, and the one in glass
+      return range(0, 4);
     case 59: // wheat: growth stages
       return range(0, 7);
     case 104: // stem: young, grown

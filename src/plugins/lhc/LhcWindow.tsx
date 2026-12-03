@@ -11,6 +11,9 @@ import { LhcError, parseScheme, schemeCode, schemeFetchUrl, SITE, type LhcScheme
 // The window of the BAK import: the link of a scheme of the LHCreator editor (mc.sinair.net) goes in, a schematic of
 // the collider comes out.
 
+/** The game wiki's article about the collider. */
+const WIKI = 'https://forum.minecraft-galaxy.ru/wiki/93';
+
 /** Parses the text and builds the schematic; the error text when it is not a scheme. */
 function read(text: string): { scheme: LhcScheme; built: Built } | { error: string } | null {
   if (text.trim() === '') return null;
@@ -64,6 +67,7 @@ export function LhcWindow({ host }: PluginWindowProps) {
         <Trans
           i18nKey="lhc.intro"
           components={{
+            wiki: <a href={WIKI} target="_blank" rel="noreferrer" className="text-primary hover:underline" />,
             site: <a href={SITE} target="_blank" rel="noreferrer" className="text-primary hover:underline" />,
           }}
         />

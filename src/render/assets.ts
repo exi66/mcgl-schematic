@@ -1,6 +1,7 @@
 import i18next from 'i18next';
 import * as THREE from 'three';
 import type { GeoArrays } from './geometry';
+import { AtlasMips } from './mipmaps';
 import { parseAnimation, type AnimDef, type ModelDef } from './model';
 import { isHdAtlas } from './model-textures';
 import { makeStubAtlas } from './stubs';
@@ -102,6 +103,7 @@ export interface LoadedAtlas {
   hd: boolean;
   animator: AtlasAnimator;
   texture: THREE.CanvasTexture;
+  mips: AtlasMips;
 }
 
 /** Loads the atlas into a canvas so animated tiles can be redrawn every tick. */
@@ -116,25 +118,49 @@ export async function loadAtlas(url: string): Promise<LoadedAtlas> {
   canvas.height = img.height;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(img, 0, 0);
-  return {
-    hd: isHdAtlas(img.width),
-    animator: new AtlasAnimator(ctx),
-    texture: pixelTexture(new THREE.CanvasTexture(canvas)),
-  };
+  // The animator first: it writes the first frame of the animated tiles.
+  const animator = new AtlasAnimator(ctx);
+  const mips = new AtlasMips(ctx);
+  const texture = pixelTexture(new THREE.CanvasTexture(canvas));
+  // Sharp texels up close, the smaller levels far away.
+  texture.mipmaps = mips.levels as HTMLCanvasElement[]; // WebGL takes ImageData too; the type does not say so
+  texture.minFilter = THREE.NearestMipmapLinearFilter;
+  return { hd: isHdAtlas(img.width), animator, texture, mips };
 }
 
 /** Vertex-coloured, unlit material (the game shades by vertex colour). */
 export const modelBasic = (p: THREE.MeshBasicMaterialParameters) =>
   new THREE.MeshBasicMaterial({ vertexColors: true, ...p });
 
+/**
+ * With antialiasing a pixel on the edge of a face may be centred outside it, and its texture coordinate then falls on the
+ * neighbour tile of the atlas — far away a whole other block, seen as lines between blocks. "centroid" keeps the
+ * coordinate inside the face.
+ */
+function keepInTile<T extends THREE.Material>(material: T): T {
+  const centroid = (chunk: string) => chunk.replace('varying vec2 vMapUv;', 'centroid varying vec2 vMapUv;');
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <uv_pars_vertex>',
+      centroid(THREE.ShaderChunk.uv_pars_vertex),
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <uv_pars_fragment>',
+      centroid(THREE.ShaderChunk.uv_pars_fragment),
+    );
+  };
+  return material;
+}
+
 /** The materials of the terrain meshes, all on one atlas texture. */
 export function makeMaterials(terrain: THREE.Texture): Materials {
   const stub = pixelTexture(new THREE.CanvasTexture(makeStubAtlas()));
   const basic = modelBasic;
+  const atlas = (p: THREE.MeshBasicMaterialParameters) => keepInTile(modelBasic(p));
   return {
-    solid: basic({ map: terrain, alphaTest: 0.1 }),
-    cutout: basic({ map: terrain, alphaTest: 0.5, side: THREE.DoubleSide }),
-    translucent: basic({
+    solid: atlas({ map: terrain, alphaTest: 0.1 }),
+    cutout: atlas({ map: terrain, alphaTest: 0.5, side: THREE.DoubleSide }),
+    translucent: atlas({
       map: terrain,
       transparent: true,
       depthWrite: false,
@@ -142,7 +168,7 @@ export function makeMaterials(terrain: THREE.Texture): Materials {
       alphaTest: 0.02,
     }),
     unknown: basic({ map: stub }),
-    ghost: basic({
+    ghost: atlas({
       map: terrain,
       transparent: true,
       opacity: GHOST_OPACITY,

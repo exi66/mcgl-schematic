@@ -12,6 +12,7 @@ import {
   type LoadedModel,
   type Materials,
 } from './assets';
+import type { AtlasMips } from './mipmaps';
 import { animatePositions, buildModelGeometry, mirrorModelX, parseModel } from './model';
 import { HD_MODELS, modelFile, modelTextureUrl } from './model-textures';
 import { CANVAS_FONT } from './overlays';
@@ -38,6 +39,7 @@ export class AssetStore {
   readonly animatedModels = new Set<LoadedModel>();
   private animator?: AtlasAnimator;
   private atlasTexture?: THREE.CanvasTexture;
+  private atlasMips?: AtlasMips;
   private animLoop = 0;
   /** Settles when the atlas and the models are loaded. */
   readonly ready: Promise<void>;
@@ -188,6 +190,7 @@ export class AssetStore {
   private adoptAtlas(a: LoadedAtlas): void {
     this.animator = a.animator;
     this.atlasTexture = a.texture;
+    this.atlasMips = a.mips;
     this.startAnimation();
   }
 
@@ -197,6 +200,7 @@ export class AssetStore {
       this.animLoop = requestAnimationFrame(loop);
       if (!this.deps.animate() || !this.deps.hasSchematic() || document.hidden) return;
       if (this.animator?.step(t)) {
+        for (const rect of this.animator.rects) this.atlasMips!.update(...rect);
         this.atlasTexture!.needsUpdate = true;
         this.deps.requestRender();
       }

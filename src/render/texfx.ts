@@ -473,6 +473,16 @@ export class AtlasAnimator {
     }
   }
 
+  /** The squares of the canvas that the animation redraws: [x, y, side] in pixels. */
+  get rects(): [number, number, number][] {
+    return this.effects.flatMap((fx) =>
+      Array.from({ length: fx.size * fx.size }, (_, i): [number, number, number] => {
+        const s = fx.slot + (i % fx.size) + ((i / fx.size) | 0) * 16;
+        return [tileX(s) * this.scale, tileY(s) * this.scale, 16 * this.scale];
+      }),
+    );
+  }
+
   /** Advances to `now` (ms); returns true if the atlas changed. */
   step(now: number): boolean {
     if (!this.last) {

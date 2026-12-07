@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blockTier, paletteColors } from '../src/plugins/mapart/palette';
-import { anyBlock, applyPreset, defaultBlock } from '../src/plugins/mapart/presets';
+import { DEFAULT_OFF, anyBlock, applyPreset, defaultBlock } from '../src/plugins/mapart/presets';
 
 describe('mapart palette', () => {
   const colors = paletteColors();
@@ -80,7 +80,7 @@ describe('mapart palette', () => {
           false,
           false,
         ]);
-      } else {
+      } else if (!DEFAULT_OFF.has(c.key)) {
         off++;
         // no plain block of the colour: every one has a mark
         for (const x of c.blocks)
@@ -89,6 +89,11 @@ describe('mapart palette', () => {
     }
     expect(on).toBeGreaterThan(50);
     expect(off).toBeGreaterThan(0);
+  });
+
+  it('every colour switched off by hand is a colour of the palette', () => {
+    const keys = new Set(colors.map((c) => c.key));
+    for (const key of DEFAULT_OFF) expect(keys).toContain(key);
   });
 
   it('a colour that is off by default is built of its best block when it is switched on', () => {

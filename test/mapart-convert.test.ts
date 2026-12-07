@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { buildSchematic } from '../src/plugins/mapart/build';
 import {
+  DITHERS,
   EMPTY_CELL,
+  MATCHINGS,
   PaletteSet,
   convert,
   previewPixels,
   type ConvertOptions,
-  type Dither,
-  type Matching,
 } from '../src/plugins/mapart/convert';
+import { bayer } from '../src/plugins/mapart/dither';
+import { ciede2000 } from '../src/plugins/mapart/metrics';
 import { renderMinimap } from '../src/plugins/mapart/minimap';
 import { paletteColors } from '../src/plugins/mapart/palette';
 import { parseSchematic } from '../src/schematic/schematic';
@@ -55,17 +57,10 @@ describe('mapart convert', () => {
     expect(new Set(r.cells)).toEqual(new Set([7]));
   });
 
-  it('limits the colours: nearest keeps the most used ones, lightness spreads evenly', () => {
+  it('limits the colours: keeps the most used ones', () => {
     const s = set();
     const nearest = convert(picture(48, 48), 48, 48, s, { ...OPTS, maxColors: 5 })!;
     expect(nearest.colorsUsed).toBeLessThanOrEqual(5);
-    const light = convert(picture(48, 48), 48, 48, s, { ...OPTS, matching: 'lightness', maxColors: 5 })!;
-    expect(light.colorsUsed).toBeLessThanOrEqual(5);
-    // lightness: the darkest pixel gets the darkest colour
-    const all = convert(picture(48, 48), 48, 48, s, { ...OPTS, matching: 'lightness' })!;
-    const ls = [...new Set(all.cells)].map((c) => s.entries[c].lab[0]);
-    const base = s.entries.filter((e) => !e.light).map((e) => e.lab[0]);
-    expect(Math.min(...ls)).toBeCloseTo(Math.min(...base), 5);
   });
 
   it('ordered dither mixes colours and is deterministic', () => {
@@ -76,6 +71,70 @@ describe('mapart convert', () => {
     expect(a.cells).toEqual(b.cells);
     expect(a.cells).not.toEqual(plain.cells);
     expect(a.colorsUsed).toBeGreaterThanOrEqual(plain.colorsUsed);
+  });
+
+  it('GIMP matching and its ditherings keep a palette colour as it is', () => {
+    const s = set();
+    const rgb = s.entries[7].rgb;
+    const px = new Uint8ClampedArray(8 * 8 * 4);
+    for (let i = 0; i < 64; i++) px.set([rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255], i * 4);
+    for (const dither of ['none', 'positioned', 'fs', 'fs-low'] as const) {
+      const r = convert(px, 8, 8, s, { ...OPTS, matching: 'gimp', dither })!;
+      expect(new Set([...r.cells].map((c) => s.entries[c].rgb))).toEqual(new Set([rgb]));
+    }
+  });
+
+  it('GIMP dithers mix two colours to keep the tone of a flat one', () => {
+    const s = new PaletteSet([0x000000, 0xffffff]);
+    const black = s.entries[1].rgb & 255;
+    const white = s.entries[3].rgb & 255;
+    const px = new Uint8ClampedArray(64 * 64 * 4).fill(255);
+    for (let i = 0; i < 64 * 64; i++) px.fill(100, i * 4, i * 4 + 3);
+    const mean = (dither: ConvertOptions['dither']) => {
+      const r = convert(px, 64, 64, s, { ...OPTS, matching: 'gimp', dither })!;
+      return r.cells.reduce((sum, c) => sum + (s.entries[c].rgb & 255), 0) / r.cells.length;
+    };
+    expect([black, white]).toContain(mean('none'));
+    // positioned mixes by the distance in sRGB, Floyd–Steinberg keeps the tone in linear light
+    expect(Math.abs(mean('positioned') - 100)).toBeLessThan(25);
+    const linear = (v: number) => ((v / 255 + 0.055) / 1.055) ** 2.4;
+    const share = (mean('fs') - black) / (white - black);
+    expect(share * linear(white) + (1 - share) * linear(black)).toBeCloseTo(linear(100), 1);
+  });
+
+  it('the Bayer matrices are the classic ones', () => {
+    expect([...bayer(2)]).toEqual([0, 2, 3, 1]);
+    expect([...bayer(4)]).toEqual([0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]);
+    expect([...bayer(8).slice(0, 8)]).toEqual([0, 32, 8, 40, 2, 34, 10, 42]);
+  });
+
+  it('CIEDE2000 gives the values of the test pairs of Sharma, Wu and Dalal', () => {
+    expect(ciede2000([50, 2.6772, -79.7751], [50, 0, -82.7485])).toBeCloseTo(2.0425, 4);
+    expect(ciede2000([50, 2.5, 0], [73, 25, -18])).toBeCloseTo(27.1492, 4);
+    expect(ciede2000([2.0776, 0.0795, -1.135], [0.9033, -0.0636, -0.5514])).toBeCloseTo(0.9082, 4);
+  });
+
+  it('every matching finds a palette colour itself', () => {
+    const s = set(40);
+    for (const matching of MATCHINGS) {
+      for (const entry of [1, 21, 61]) {
+        const { rgb } = s.entries[entry];
+        const px = new Uint8ClampedArray([rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255]);
+        const r = convert(px, 1, 1, s, { ...OPTS, matching })!;
+        expect(s.entries[r.cells[0]].rgb).toBe(rgb);
+      }
+    }
+  });
+
+  it('a dither of no strength is no dither', () => {
+    const s = set(24);
+    const plain = convert(picture(24, 24), 24, 24, s, OPTS)!;
+    for (const dither of DITHERS) {
+      // GIMP's Floyd–Steinberg still keeps the colours inside the box of the palette.
+      if (dither === 'fs' || dither === 'fs-low') continue;
+      const r = convert(picture(24, 24), 24, 24, s, { ...OPTS, dither, strength: 0 })!;
+      expect(r.cells, dither).toEqual(plain.cells);
+    }
   });
 
   it('a transparent pixel gets no block, and its neighbour (x-1, z+1) is in the light shade', () => {
@@ -121,8 +180,8 @@ describe('mapart convert', () => {
 });
 
 describe('mapart schematic', () => {
-  for (const matching of ['nearest', 'lightness'] as Matching[]) {
-    for (const dither of ['none', 'ordered'] as Dither[]) {
+  for (const matching of MATCHINGS) {
+    for (const dither of DITHERS) {
       for (const holes of [false, true]) {
         it(`${matching}, dither ${dither}${holes ? ', with holes' : ''}: the map in the game shows the preview`, () => {
           const w = 36;

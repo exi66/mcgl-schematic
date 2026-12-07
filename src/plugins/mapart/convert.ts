@@ -1,21 +1,32 @@
 import { brightnessLevels } from './colors';
-import { rgbToOklab, toOklab, type Lab } from './oklab';
+import { KERNELS, THRESHOLDS, diffuse } from './dither';
+import { floydSteinberg, positioned, type DitherInput, type Matcher } from './gimp';
+import { createMatcher, type Matching } from './metrics';
+import { toOklab, type Lab } from './oklab';
 
-// Picture → map: every pixel gets a colour of the palette, see `convert`. The way colours are matched follows the
-// GIMP "convert to indexed" (nearest colour, optional ordered dither) and the palette remap plug-in (nearest in
-// Oklab, or by order of lightness, with a limit on the number of colours).
+// Picture → map: every pixel gets a colour of the palette, see `convert`. What "the nearest colour" is: metrics.ts;
+// the ditherings: gimp.ts (GIMP's own) and dither.ts. There is also a limit on the number of colours.
 //
 // The map is flat: all blocks are at one height, so every block shows its colour at the base brightness. The only
 // exception is a block next to a pixel without a block (see `convert`). A map with height differences, where the
 // shade of a block depends on the height of its neighbour, is possible too: see README.md in this folder.
 
-/** nearest: the closest colour in Oklab; lightness: colours go to palette colours in the same order of lightness. */
-export type Matching = 'nearest' | 'lightness';
-export type Dither = 'none' | 'ordered';
+export { MATCHINGS, type Matching } from './metrics';
+
+/** In the order of the menu: none, GIMP's (as in its dialog), error diffusion, patterns and noise. */
+export const DITHER_GROUPS = {
+  gimp: ['fs', 'fs-low', 'positioned'],
+  diffusion: ['diffusion', 'atkinson', 'jjn', 'stucki', 'burkes', 'sierra'],
+  pattern: ['bayer2', 'bayer4', 'ordered', 'blue', 'noise'],
+} as const;
+export const DITHERS = ['none', ...DITHER_GROUPS.gimp, ...DITHER_GROUPS.diffusion, ...DITHER_GROUPS.pattern] as const;
+export type Dither = (typeof DITHERS)[number];
 
 export interface ConvertOptions {
   matching: Matching;
   dither: Dither;
+  /** How strong the dither is, 0…100 (100 when left out). */
+  strength?: number;
   /** How many palette colours to use (0 — all). */
   maxColors: number;
 }
@@ -39,51 +50,13 @@ export const EMPTY_CELL = 0xffff;
 /** Pixels with less opacity than this are air. */
 const MIN_ALPHA = 128;
 
-const CELL_BITS = 6;
-const CELLS = 1 << (CELL_BITS * 3);
-
-/** Nearest entry of a subset of the palette, memoised per 6-bit colour cell. */
-class Nearest {
-  private readonly memo = new Int32Array(CELLS).fill(-1);
-  constructor(
-    private readonly entries: readonly PaletteEntry[],
-    private readonly subset: readonly number[],
-  ) {}
-
-  find(r: number, g: number, b: number): number {
-    const shift = 8 - CELL_BITS;
-    const cell = ((r >> shift) << (CELL_BITS * 2)) | ((g >> shift) << CELL_BITS) | (b >> shift);
-    let found = this.memo[cell];
-    if (found < 0) {
-      // The middle of the cell.
-      const half = (1 << shift) >> 1;
-      const [L, A, B] = rgbToOklab(
-        ((r >> shift) << shift) + half,
-        ((g >> shift) << shift) + half,
-        ((b >> shift) << shift) + half,
-      );
-      let best = Infinity;
-      for (const i of this.subset) {
-        const e = this.entries[i].lab;
-        const d = (e[0] - L) ** 2 + (e[1] - A) ** 2 + (e[2] - B) ** 2;
-        if (d < best) {
-          best = d;
-          found = i;
-        }
-      }
-      this.memo[cell] = found;
-    }
-    return found;
-  }
-}
-
 /**
  * The colours a map can be drawn with: entries 2c and 2c+1 are the light and the base shade of colour c. Built once,
  * reused while only the picture or the settings change.
  */
 export class PaletteSet {
   readonly entries: PaletteEntry[] = [];
-  private readonly finders = new Map<string, Nearest>();
+  private readonly finders = new Map<string, Matcher>();
   private spreadValue = -1;
 
   /** `colors`: 0xRRGGBB of every enabled palette colour. */
@@ -98,15 +71,15 @@ export class PaletteSet {
   }
 
   /** Nearest-entry lookup over the kept colours (null — all), in the light or in the base shade. */
-  nearest(kept: ReadonlySet<number> | null, light: boolean): Nearest {
-    const key = `${kept ? [...kept].sort((a, b) => a - b).join(',') : '*'}/${light}`;
+  nearest(kept: ReadonlySet<number> | null, light: boolean, matching: Matching = 'nearest'): Matcher {
+    const key = `${kept ? [...kept].sort((a, b) => a - b).join(',') : '*'}/${light}/${matching}`;
     let f = this.finders.get(key);
     if (!f) {
       const subset: number[] = [];
       this.entries.forEach((e, i) => {
         if ((!kept || kept.has(e.color)) && e.light === light) subset.push(i);
       });
-      f = new Nearest(this.entries, subset);
+      f = createMatcher(matching, this.entries, subset);
       this.finders.set(key, f);
       if (this.finders.size > 24) this.finders.delete(this.finders.keys().next().value!);
     }
@@ -135,23 +108,6 @@ export class PaletteSet {
   }
 }
 
-/** 8×8 ordered-dither matrix (Bayer), values 0…63. */
-const BAYER = (() => {
-  const m = new Uint8Array(64);
-  for (let y = 0; y < 8; y++) {
-    for (let x = 0; x < 8; x++) {
-      let v = 0;
-      for (let bit = 0; bit < 3; bit++) {
-        const xb = (x >> bit) & 1;
-        const yb = ((y ^ x) >> bit) & 1;
-        v |= (yb << (bit * 2)) | (xb << (bit * 2 + 1));
-      }
-      m[y * 8 + x] = v;
-    }
-  }
-  return m;
-})();
-
 export interface ConvertResult {
   width: number;
   height: number;
@@ -179,8 +135,6 @@ function readPixels(src: Uint8ClampedArray, n: number): { rgb: Uint8ClampedArray
   return { rgb, empty };
 }
 
-const roundHalfUp = (x: number) => Math.floor(x + 0.5);
-
 /** The colours to keep when only `count` of them are used: the ones the picture needs most. */
 function keepMostUsed(
   rgb: Uint8ClampedArray,
@@ -188,8 +142,9 @@ function keepMostUsed(
   n: number,
   set: PaletteSet,
   count: number,
+  matching: Matching,
 ): Set<number> {
-  const finder = set.nearest(null, false);
+  const finder = set.nearest(null, false, matching);
   const weight = new Map<number, number>();
   for (let i = 0; i < n; i++) {
     if (empty[i]) continue;
@@ -198,48 +153,6 @@ function keepMostUsed(
   }
   const top = [...weight].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, count);
   return new Set(top.map(([c]) => c));
-}
-
-/**
- * Lightness matching: the colours of the picture, from dark to light, take the palette colours in the same order,
- * so shadows and highlights stay where they were.
- */
-function matchByLightness(
-  rgb: Uint8ClampedArray,
-  empty: Uint8Array,
-  n: number,
-  set: PaletteSet,
-  count: number,
-): Uint16Array {
-  const palette = set.entries
-    .map((_, i) => i)
-    .filter((i) => !set.entries[i].light)
-    .sort((a, b) => set.entries[a].lab[0] - set.entries[b].lab[0]);
-  const wanted = count > 0 ? Math.max(1, Math.min(count, palette.length)) : palette.length;
-  const kept =
-    wanted >= palette.length
-      ? palette
-      : Array.from(
-          { length: wanted },
-          (_, i) => palette[roundHalfUp((i * (palette.length - 1)) / Math.max(1, wanted - 1))],
-        );
-  const lightness = new Map<number, number>();
-  for (let i = 0; i < n; i++) {
-    if (empty[i]) continue;
-    const key = (rgb[i * 3] << 16) | (rgb[i * 3 + 1] << 8) | rgb[i * 3 + 2];
-    if (!lightness.has(key)) lightness.set(key, rgbToOklab(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2])[0]);
-  }
-  const ordered = [...lightness.keys()].sort((a, b) => lightness.get(a)! - lightness.get(b)!);
-  const target = new Map<number, number>();
-  ordered.forEach((key, i) => {
-    const k = ordered.length > 1 ? roundHalfUp((i * (kept.length - 1)) / (ordered.length - 1)) : (kept.length - 1) >> 1;
-    target.set(key, kept[k]);
-  });
-  const cells = new Uint16Array(n).fill(EMPTY_CELL);
-  for (let i = 0; i < n; i++) {
-    if (!empty[i]) cells[i] = target.get((rgb[i * 3] << 16) | (rgb[i * 3 + 1] << 8) | rgb[i * 3 + 2])!;
-  }
-  return cells;
 }
 
 /**
@@ -260,37 +173,33 @@ export function convert(
   const n = width * height;
   const { rgb, empty } = readPixels(src, n);
   const cells = new Uint16Array(n).fill(EMPTY_CELL);
-  const byLightness = opts.matching === 'lightness';
   /** The neighbour (x-1, z+1) has no block. */
   const emptyNeighbour = (x: number, y: number) => x > 0 && y < height - 1 && empty[(y + 1) * width + x - 1] === 1;
 
   let kept: Set<number> | null = null;
-  if (opts.maxColors > 0 && opts.maxColors < set.colors.length && !byLightness) {
-    kept = keepMostUsed(rgb, empty, n, set, opts.maxColors);
+  if (opts.maxColors > 0 && opts.maxColors < set.colors.length) {
+    kept = keepMostUsed(rgb, empty, n, set, opts.maxColors, opts.matching);
   }
 
-  const spread = opts.dither === 'ordered' ? set.spread : 0;
-  const offsetAt = (x: number, y: number) => (spread ? ((BAYER[(y & 7) * 8 + (x & 7)] + 0.5) / 64 - 0.5) * spread : 0);
-
-  if (byLightness) {
-    const matched = matchByLightness(rgb, empty, n, set, opts.maxColors);
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const i = y * width + x;
-        const cell = matched[i];
-        // The light shade of the same colour is the entry before the base one.
-        cells[i] = cell !== EMPTY_CELL && emptyNeighbour(x, y) ? cell - 1 : cell;
-      }
-    }
-  } else {
-    const base = set.nearest(kept, false);
-    const light = set.nearest(kept, true);
+  const base = set.nearest(kept, false, opts.matching);
+  const light = set.nearest(kept, true, opts.matching);
+  const matcherAt = (x: number, y: number) => (emptyNeighbour(x, y) ? light : base);
+  const input: DitherInput = { width, height, rgb, empty, entries: set.entries, matcherAt, cells };
+  const { dither } = opts;
+  const strength = (opts.strength ?? 100) / 100;
+  if (dither === 'positioned') positioned(input, strength);
+  else if (dither === 'fs' || dither === 'fs-low') floydSteinberg(input, dither === 'fs-low', base.subset, strength);
+  else if (dither !== 'none' && dither in KERNELS) diffuse(input, KERNELS[dither as keyof typeof KERNELS], strength);
+  else {
+    // A pattern shifts the colour before it is matched, as far as the palette colours are apart.
+    const threshold = dither === 'none' ? null : THRESHOLDS[dither as keyof typeof THRESHOLDS];
+    const spread = threshold ? set.spread * strength : 0;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const i = y * width + x;
         if (empty[i]) continue;
-        const o = offsetAt(x, y);
-        cells[i] = (emptyNeighbour(x, y) ? light : base).find(
+        const o = threshold ? threshold(x, y) * spread : 0;
+        cells[i] = matcherAt(x, y).find(
           clampByte(rgb[i * 3] + o),
           clampByte(rgb[i * 3 + 1] + o),
           clampByte(rgb[i * 3 + 2] + o),

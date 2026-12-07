@@ -11,14 +11,36 @@
   "keepAspect": "Сохранять пропорции",
   "matching": {
     "label": "Подбор цветов",
-    "nearest": "Ближайший",
-    "lightness": "По светлоте"
+    "nearest": "Oklab",
+    "gimp": "CIE Lab (GIMP)",
+    "rgb": "RGB",
+    "redmean": "Redmean",
+    "ciede2000": "CIEDE2000"
   },
   "dither": {
-    "label": "Шум",
+    "label": "Подмешивание шума",
     "none": "Нет",
-    "ordered": "Упорядоченный"
+    "fs": "По Флойду-Стейнбергу (нормальное)",
+    "fs-low": "По Флойду-Стейнбергу (уменьшенное растекание)",
+    "positioned": "Фиксированный",
+    "diffusion": "Флойд-Стейнберг (в RGB)",
+    "atkinson": "Аткинсон",
+    "jjn": "Jarvis-Judice-Ninke",
+    "stucki": "Stucki",
+    "burkes": "Burkes",
+    "sierra": "Sierra",
+    "bayer2": "Байер 2×2",
+    "bayer4": "Байер 4×4",
+    "ordered": "Байер 8×8",
+    "blue": "Синий шум",
+    "noise": "Случайный шум"
   },
+  "ditherGroups": {
+    "gimp": "GIMP",
+    "diffusion": "Рассеивание ошибки",
+    "pattern": "Узор и шум"
+  },
+  "strength": "Сила шума",
   "maxColors": "Сколько цветов использовать",
   "allColors": "все",
   "palette": "Блоки",

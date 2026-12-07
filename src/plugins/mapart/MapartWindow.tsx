@@ -14,12 +14,31 @@ import {
   AttachmentTitle,
 } from '@/components/ui/attachment';
 import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Slider } from '@/components/ui/slider';
 import { Toggle } from '@/components/ui/toggle';
 import { canPickFile, pickImageFile } from '../../app/pick-file';
 import type { PluginWindowProps } from '../api';
-import { Field, NumberField, Segmented, usePluginSettings } from '../sdk';
+import { Field, NumberField, usePluginSettings } from '../sdk';
 import { buildSchematic } from './build';
-import { EMPTY_CELL, PaletteSet, convert, previewPixels, type ConvertOptions } from './convert';
+import {
+  DITHERS,
+  DITHER_GROUPS,
+  EMPTY_CELL,
+  MATCHINGS,
+  PaletteSet,
+  convert,
+  previewPixels,
+  type ConvertOptions,
+} from './convert';
 import { PalettePicker } from './PalettePicker';
 import { blockKey, paletteColors, type PaletteBlock, type PaletteColor } from './palette';
 import { MAX_MAP_SIDE, defaultSize, loadPicture, releasePicture, resample } from './picture';
@@ -30,8 +49,10 @@ import { getSession, setSession, useSession } from './session';
 // makes the schematic of it.
 
 const SETTINGS = z.object({
-  matching: z.enum(['nearest', 'lightness']),
-  dither: z.enum(['none', 'ordered']),
+  // A value that is gone (matching by lightness) must not reset the other settings.
+  matching: z.enum(MATCHINGS).catch('nearest'),
+  dither: z.enum(DITHERS),
+  strength: z.number().int().min(0).max(100).catch(100),
   maxColors: z.number().int().min(0),
   /** Colours switched on or off by hand (key → on); the others follow the default preset. */
   colors: z.record(z.string(), z.boolean()),
@@ -43,6 +64,7 @@ type Settings = z.infer<typeof SETTINGS>;
 const DEFAULT_SETTINGS: Settings = {
   matching: 'nearest',
   dither: 'none',
+  strength: 100,
   maxColors: 0,
   colors: {},
   blocks: {},
@@ -114,8 +136,13 @@ export function MapartWindow({ host }: PluginWindowProps) {
 
   // What is converted follows the controls with a delay, so that typing a number stays smooth.
   const options: ConvertOptions = useMemo(
-    () => ({ matching: settings.matching, dither: settings.dither, maxColors: settings.maxColors }),
-    [settings.matching, settings.dither, settings.maxColors],
+    () => ({
+      matching: settings.matching,
+      dither: settings.dither,
+      strength: settings.strength,
+      maxColors: settings.maxColors,
+    }),
+    [settings.matching, settings.dither, settings.strength, settings.maxColors],
   );
   const job = useDeferredValue({ picture, size, options, enabled });
   const set = useMemo(() => new PaletteSet(job.enabled.map((c) => c.rgb)), [job.enabled]);
@@ -327,28 +354,64 @@ export function MapartWindow({ host }: PluginWindowProps) {
             </Field>
 
             <Field label={t('mapart.matching.label')}>
-              <Segmented
+              <Select
                 value={settings.matching}
-                label={t('mapart.matching.label')}
-                onChange={(matching) => patch({ matching })}
-                options={[
-                  { value: 'nearest', label: t('mapart.matching.nearest') },
-                  { value: 'lightness', label: t('mapart.matching.lightness') },
-                ]}
-              />
+                items={MATCHINGS.map((value) => ({ value, label: t(`mapart.matching.${value}`) }))}
+                onValueChange={(matching) => matching && patch({ matching })}
+              >
+                <SelectTrigger size="sm" className="w-full text-xs" aria-label={t('mapart.matching.label')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  {MATCHINGS.map((value) => (
+                    <SelectItem key={value} value={value} className="text-xs">
+                      {t(`mapart.matching.${value}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </Field>
 
             <Field label={t('mapart.dither.label')}>
-              <Segmented
+              <Select
                 value={settings.dither}
-                label={t('mapart.dither.label')}
-                onChange={(dither) => patch({ dither })}
-                options={[
-                  { value: 'none', label: t('mapart.dither.none') },
-                  { value: 'ordered', label: t('mapart.dither.ordered') },
-                ]}
-              />
+                items={DITHERS.map((value) => ({ value, label: t(`mapart.dither.${value}`) }))}
+                onValueChange={(dither) => dither && patch({ dither })}
+              >
+                <SelectTrigger size="sm" className="w-full text-xs" aria-label={t('mapart.dither.label')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false} align="end" className="w-auto min-w-(--anchor-width)">
+                  <SelectItem value="none" className="text-xs">
+                    {t('mapart.dither.none')}
+                  </SelectItem>
+                  {(['gimp', 'diffusion', 'pattern'] as const).map((group) => (
+                    <SelectGroup key={group} className="p-0">
+                      <SelectLabel>{t(`mapart.ditherGroups.${group}`)}</SelectLabel>
+                      {DITHER_GROUPS[group].map((value) => (
+                        <SelectItem key={value} value={value} className="text-xs">
+                          {t(`mapart.dither.${value}`)}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  ))}
+                </SelectContent>
+              </Select>
             </Field>
+
+            {settings.dither !== 'none' && (
+              <Field label={`${t('mapart.strength')}: ${settings.strength}%`}>
+                <Slider
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={settings.strength}
+                  onValueChange={(v) => patch({ strength: Array.isArray(v) ? v[0] : (v as number) })}
+                  aria-label={t('mapart.strength')}
+                  className="py-2"
+                />
+              </Field>
+            )}
 
             <Field label={t('mapart.maxColors')}>
               <NumberField

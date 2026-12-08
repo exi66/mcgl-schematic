@@ -1,7 +1,7 @@
 import { tileEntityAt } from '../schematic/tile-entities';
+import { voxelsFrom, type Voxels } from '../schematic/voxels';
 import { variantKey } from '../blocks/pool';
 import type { Schematic } from '../schematic/schematic';
-import type { Voxels } from './mesher';
 import type { ViewState } from './viewer';
 
 // What of a schematic is drawn: the slice, the hidden block kinds and the highlight decide a visibility per cell.
@@ -48,22 +48,9 @@ export function computeVisibility(s: Schematic, st: ViewState): { vis: Uint8Arra
 
 /** The blocks with the visibility `want` as the mesher reads them (the other cells are air; metas are all there). */
 export function voxelsOf(s: Schematic, vis: Uint8Array, want: Visibility): Voxels {
-  const W = s.width,
-    H = s.height,
-    L = s.length;
-  return {
-    id: (x, y, z) => {
-      if (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= L) return 0;
-      const i = (y * L + z) * W + x;
-      return vis[i] === want ? s.blocks[i] : 0;
-    },
-    meta: (x, y, z) => {
-      if (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= L) return 0;
-      return s.data[(y * L + z) * W + x];
-    },
-    te: (x, y, z) => {
-      if (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= L) return undefined;
-      return tileEntityAt(s, (y * L + z) * W + x);
-    },
-  };
+  return voxelsFrom(
+    s,
+    (i) => tileEntityAt(s, i),
+    (i) => vis[i] === want,
+  );
 }

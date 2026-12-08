@@ -1,10 +1,11 @@
-import { box, FULL } from '../../render/faces';
+import { box, FULL } from '../shape';
 import { all, def } from '../define';
 
 // ── 4.1 Base and light ────────────────────────────────────────────────────────
 def({ id: 4, key: 'cobblestone', name: 'Булыжник', group: 'base', render: 'cube', tex: all(16), color: '#7a7a7a' });
 def({
   id: 138,
+  facing: 'lamp',
   key: 'lamp',
   name: 'Лампочка',
   group: 'base',

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildBak, HEIGHT, LAYER } from '../src/plugins/lhc/convert';
-import { LhcError, parseScheme, schemeCode, schemeDataUrl, type LhcScheme } from '../src/plugins/lhc/scheme';
+import { buildBak, HEIGHT, LAYER } from '../src/plugins/lhc/core/convert';
+import { LhcError, parseScheme, schemeCode, schemeDataUrl, type LhcScheme } from '../src/plugins/lhc/core/scheme';
 import { blockIndex } from '../src/schematic/schematic';
 
 // The sample is a piece (16 × 14 cells) of a scheme of the editor, in the form the site gives it.

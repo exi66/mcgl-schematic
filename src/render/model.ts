@@ -3,7 +3,7 @@
 // blocks), size (pixels), scale, and a UV unwrap of 6 faces on the model texture (texwidth × texheight).
 // Animations (<model>_<name>.xml, keyframes per node) are played by animatePositions; the viewer plays "run".
 
-import { GeoBuilder, type GeoArrays } from './geometry';
+import { GeoBuilder, type GeoArrays } from './mesh/geometry';
 
 interface XmlEl {
   name: string;

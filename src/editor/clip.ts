@@ -4,6 +4,7 @@ import { boxSize, clampBox, type Box } from '../schematic/box';
 import { blockIndex, type Schematic } from '../schematic/schematic';
 import type { NbtCompound } from '../schematic/nbt';
 import { tileEntityAt } from '../schematic/tile-entities';
+import { setCell, type Change } from './change';
 import { transformBlock } from './orient';
 
 /** Blocks of a copied region, indexed like a schematic: (y * length + z) * width + x. */
@@ -15,18 +16,6 @@ export interface Clip {
   data: Uint8Array;
   /** Tile entity records by cell index. */
   records?: Map<number, NbtCompound>;
-}
-
-/** One cell changed: the block index and both states (to apply and to undo). */
-export interface Change {
-  i: number;
-  id: number;
-  meta: number;
-  oldId: number;
-  oldMeta: number;
-  /** The tile entity records after and before, when the cell has any. */
-  record?: NbtCompound;
-  oldRecord?: NbtCompound;
 }
 
 const clipIndex = (c: Pick<Clip, 'width' | 'length'>, x: number, y: number, z: number) =>
@@ -54,28 +43,6 @@ export function copyBox(s: Schematic, box: Box): Clip | null {
         if (record) (clip.records ??= new Map()).set(to, record);
       }
   return clip;
-}
-
-/**
- * The change that sets a cell, or null when it already holds that. With `keep` the same block keeps its record when none
- * is given (placing and filling); otherwise the cell ends with exactly `record` (pasting, moving, turning).
- */
-export function setCell(
-  s: Schematic,
-  i: number,
-  id: number,
-  meta: number,
-  record?: NbtCompound,
-  keep = false,
-): Change | null {
-  const oldId = s.blocks[i];
-  const oldMeta = s.data[i];
-  const oldRecord = tileEntityAt(s, i);
-  if (oldId === id && oldMeta === meta && (record === oldRecord || (keep && !record))) return null;
-  const change: Change = { i, id, meta, oldId, oldMeta };
-  if (record) change.record = record;
-  if (oldRecord) change.oldRecord = oldRecord;
-  return change;
 }
 
 export function placeChanges(

@@ -1,4 +1,4 @@
-import { box, FULL, NO_ROT, type Bounds, type UvRot } from '../../render/faces';
+import { box, FULL, NO_ROT, type Bounds, type UvRot } from '../shape';
 import type { BoxPart } from '../types';
 import { all, slabTex, def } from '../define';
 
@@ -43,6 +43,7 @@ def({
 });
 def({
   id: 167,
+  facing: 'fromSouth',
   key: 'market',
   name: 'Ларёк',
   group: 'machines',
@@ -53,6 +54,7 @@ def({
 // Collector: the front is on the side picked by meta & 3 (2 → −Z, 0 → +Z, 1 → −X, 3 → +X).
 def({
   id: 180,
+  facing: 'fromSouth',
   key: 'collector',
   name: 'Блок сборщик',
   group: 'machines',
@@ -128,6 +130,7 @@ def({
 // Wooden stairs 53 (planks); meta & 3 direction, & 4 upside down, & 8 a post.
 def({
   id: 53,
+  facing: 'stairs',
   key: 'woodStairs',
   name: 'Деревянные ступеньки',
   group: 'base',
@@ -171,6 +174,7 @@ def({
 // Stone half-block 233 (render type 102): a diagonal wedge by meta 0–15.
 def({
   id: 233,
+  facing: 'wedge',
   key: 'halfBlock',
   name: 'Каменный полублок',
   group: 'base',
@@ -193,6 +197,7 @@ const LOG_BARK = [20, 116, 117, 153];
 const LOG_END = [21, 184, 185, 189];
 def({
   id: 17,
+  facing: 'log',
   key: 'log',
   name: 'Дубовый ствол',
   group: 'base',
@@ -212,6 +217,7 @@ def({
 // Quartz block 217 (meta 0 block, 1 chiseled, 2 pillar up, 3 pillar along X, 4 along Z).
 def({
   id: 217,
+  facing: 'quartz',
   key: 'quartz',
   name: 'Кварц',
   group: 'base',
@@ -304,6 +310,7 @@ def({
 // End portal frame 213: a 13/16 base, with an eye on top (meta & 4); the texture of the bottom turns with meta & 3.
 def({
   id: 213,
+  facing: 'fromSouth',
   key: 'endPortalFrame',
   name: 'Портал в край',
   group: 'base',

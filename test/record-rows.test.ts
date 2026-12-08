@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recordRows } from '../src/components/record-rows';
+import { recordRows } from '../src/app/record-rows';
 
 const values = (id: number, meta: number, te: Record<string, string | number>) =>
   recordRows(id, meta, te).map((r) => r.value);

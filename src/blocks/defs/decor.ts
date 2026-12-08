@@ -1,6 +1,5 @@
-import { box, NO_ROT } from '../../render/faces';
-import { STAIRS } from '../../render/stairs';
-import type { Voxels } from '../../render/mesher';
+import { box, NO_ROT, STAIRS } from '../shape';
+import type { Voxels } from '../../schematic/voxels';
 import type { Side, BoxPart, ModelPlace } from '../types';
 import { all, planksTex, def, BLOCKS } from '../define';
 import { plant } from './shapes';
@@ -8,6 +7,7 @@ import { plant } from './shapes';
 // ── Torch, logs, pot, nether wart, fences, decor models ───────────────────────
 def({
   id: 50,
+  facing: 'torch',
   key: 'torch',
   name: 'Факел',
   group: 'base',
@@ -26,6 +26,7 @@ const logLike = (id: number, key: string, name: string, bark: number[], end: num
     name,
     group: 'base',
     render: 'cube',
+    facing: 'log',
     tex: (s, m) => {
       const kind = m & 3;
       const axis = m >> 2;

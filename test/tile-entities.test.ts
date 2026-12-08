@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MODEL_NAMES } from '../src/blocks/pool';
-import { meshRegion, type ModelInstance } from '../src/render/mesher';
-import { pipeConnections } from '../src/render/transport';
+import { meshRegion, type ModelInstance } from '../src/render/mesh/mesher';
+import { pipeConnections } from '../src/render/mesh/transport';
 import { voxelsOf } from '../src/render/visibility';
 import { copyBox, fillChanges, pasteChanges, turnClip } from '../src/editor/clip';
 import { EditHistory } from '../src/editor/history';

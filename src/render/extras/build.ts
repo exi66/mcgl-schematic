@@ -1,9 +1,9 @@
 // Geometry of the extras (collect.ts) once the item, mob and font tables are loaded. Pure: no three.js.
 
+import { FULL } from '../../blocks/shape';
 import { BLOCKS, type Side } from '../../blocks/pool';
-import { FULL } from '../faces';
-import { GeoBuilder, type GeoArrays } from '../geometry';
-import type { ModelInstance } from '../mesher';
+import { GeoBuilder, type GeoArrays } from '../mesh/geometry';
+import type { ModelInstance } from '../mesh/mesher';
 import { boxQuads, slotUv, type Corner, type Extra } from './collect';
 import type { Font } from './font';
 import { Matrix } from './matrix';

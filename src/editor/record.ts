@@ -3,8 +3,9 @@
 
 import { COMPOUND_TAGS, type NbtCompound } from '../schematic/nbt';
 import type { Transform } from './meta';
+import { SIDE_NAMES } from '../schematic/sides';
 
-const SIDES = ['down', 'up', 'north', 'south', 'west', 'east'];
+const SIDES: readonly string[] = SIDE_NAMES;
 
 /** Where a side goes (side numbers: 2 north, 3 south, 4 west, 5 east). */
 function sideMap(t: Transform): number[] {

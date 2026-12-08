@@ -16,6 +16,6 @@ export const lhc: Plugin = {
   },
   icon: <Atom />,
   // The window loads when it is first opened: the plugin's code (and data) stays out of the first load of the app.
-  Window: lazy(() => import('./LhcWindow').then((m) => ({ default: m.LhcWindow }))),
+  Window: lazy(() => import('./ui/LhcWindow').then((m) => ({ default: m.LhcWindow }))),
   windowOptions: { width: 460 },
 };

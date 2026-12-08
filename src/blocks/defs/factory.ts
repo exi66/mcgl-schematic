@@ -3,6 +3,7 @@ import { furnaceTex, def } from '../define';
 // ── Factory ───────────────────────────────────────────────────────────────────
 def({
   id: 61,
+  facing: 'sidesSouth',
   key: 'stoneOvenIdle',
   name: 'Печь',
   group: 'factory',
@@ -12,6 +13,7 @@ def({
 });
 def({
   id: 62,
+  facing: 'sidesSouth',
   key: 'stoneOvenActive',
   name: 'Работающая печь',
   group: 'factory',

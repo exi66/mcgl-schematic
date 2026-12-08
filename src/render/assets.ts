@@ -1,7 +1,7 @@
 import i18next from 'i18next';
 import { modelPath } from './model-textures';
 import * as THREE from 'three';
-import type { GeoArrays } from './geometry';
+import type { GeoArrays } from './mesh/geometry';
 import { AtlasMips } from './mipmaps';
 import { parseAnimation, type AnimDef, type ModelDef } from './model';
 import { isHdAtlas } from './model-textures';

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Clip } from '../editor/clip';
 import { toGeometry, type Materials } from './assets';
-import { meshRegion, type ModelInstance, type Voxels } from './mesher';
+import { meshRegion, type ModelInstance } from './mesh/mesher';
+import { voxelsFrom } from '../schematic/voxels';
 import { makeMeasureBox, type Cell } from './overlays';
 
 /**
@@ -49,16 +50,7 @@ export class PasteGhost {
     const group = new THREE.Group();
     const W = clip.width;
     const L = clip.length;
-    const v: Voxels = {
-      id: (x, y, z) =>
-        x < 0 || y < 0 || z < 0 || x >= W || y >= clip.height || z >= L ? 0 : clip.blocks[(y * L + z) * W + x],
-      meta: (x, y, z) =>
-        x < 0 || y < 0 || z < 0 || x >= W || y >= clip.height || z >= L ? 0 : clip.data[(y * L + z) * W + x],
-      te: (x, y, z) =>
-        x < 0 || y < 0 || z < 0 || x >= W || y >= clip.height || z >= L
-          ? undefined
-          : clip.records?.get((y * L + z) * W + x),
-    };
+    const v = voxelsFrom(clip, (i) => clip.records?.get(i));
     const out = meshRegion(v, { x0: 0, y0: 0, z0: 0, x1: W, y1: clip.height, z1: L });
     const single = clip.blocks.length === 1;
     for (const [part, material] of [

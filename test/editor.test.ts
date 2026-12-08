@@ -1,3 +1,4 @@
+import { type Bounds, gateBoxes } from '../src/blocks/shape';
 import { describe, expect, it } from 'vitest';
 import {
   copyBox,
@@ -17,8 +18,6 @@ import { EditHistory } from '../src/editor/history';
 import { transformMeta, type Transform } from '../src/editor/meta';
 import { BLOCKS } from '../src/blocks/pool';
 import type { ModelPlace } from '../src/blocks/types';
-import type { Bounds } from '../src/render/faces';
-import { gateBoxes } from '../src/render/special';
 import { blankLike, blockIndex, type Schematic } from '../src/schematic/schematic';
 
 function schematic(width: number, height: number, length: number): Schematic {

@@ -5,6 +5,7 @@
 // blocks in place needs to know nothing about them.
 
 import { COMPOUND_TAGS, TAG, type NbtCompound } from './nbt';
+import { SIDE_NAMES } from './sides';
 
 interface Cells {
   width: number;
@@ -101,12 +102,9 @@ export const teNumber = (te: NbtCompound | undefined, key: string): number | und
   return typeof v === 'number' ? v : undefined;
 };
 
-/** Side names of the records, in the order of the side numbers (0 down … 5 east). */
-const SIDES = ['down', 'up', 'north', 'south', 'west', 'east'];
-
 /** The side number of a record's side name. */
 export function teSide(te: NbtCompound | undefined, key: string): number | undefined {
-  const i = SIDES.indexOf(teString(te, key) ?? '');
+  const i = (SIDE_NAMES as readonly string[]).indexOf(teString(te, key) ?? '');
   return i < 0 ? undefined : i;
 }
 

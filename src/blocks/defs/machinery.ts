@@ -1,4 +1,4 @@
-import type { Voxels } from '../../render/mesher';
+import type { Voxels } from '../../schematic/voxels';
 import { all, halfStep, def } from '../define';
 import { teNumber } from '../../schematic/tile-entities';
 
@@ -6,6 +6,7 @@ import { teNumber } from '../../schematic/tile-entities';
 // The shape is the meta (the low 3 bits for 27 and 28), the client does not look at the neighbours.
 def({
   id: 66,
+  facing: 'rail',
   key: 'rail',
   name: 'Рельсы',
   group: 'machines',
@@ -17,6 +18,7 @@ def({
 });
 def({
   id: 27,
+  facing: 'stateRail',
   key: 'goldenRail',
   name: 'Ускоряющие рельсы',
   group: 'machines',
@@ -28,6 +30,7 @@ def({
 });
 def({
   id: 28,
+  facing: 'stateRail',
   key: 'detectorRail',
   name: 'Детекторные рельсы',
   group: 'machines',
@@ -41,6 +44,7 @@ def({
 // 4 attached).
 def({
   id: 198,
+  facing: 'fromNorth',
   key: 'tripWireSource',
   name: 'Крюк растяжки',
   group: 'machines',
@@ -84,6 +88,7 @@ for (const [id, key, name, designs, texture, color] of [
     name,
     group: 'machines',
     render: 'model',
+    facing: 'door',
     tex: all(texture),
     opaque: false,
     model: () => designs[0],
@@ -97,6 +102,8 @@ for (const [id, key, name, designs, texture, color] of [
 // block that has no partner on the −X/−Z side (chest) or below (cupboard)).
 def({
   id: 54,
+  facing: 'sidesSouth',
+  joins: 'sideways',
   key: 'chest',
   name: 'Сундук',
   group: 'base',
@@ -116,6 +123,8 @@ def({
 });
 def({
   id: 221,
+  facing: 'sidesSouth',
+  joins: 'upright',
   key: 'cupboard',
   name: 'Шкаф',
   group: 'base',
@@ -144,6 +153,7 @@ def({
 });
 def({
   id: 23,
+  facing: 'sixSides',
   key: 'dispenser',
   name: 'Раздатчик',
   group: 'machines',
@@ -156,6 +166,7 @@ def({
 // model for the Halloween state (kept in the tile entity), the plain one is drawn.
 def({
   id: 227,
+  facing: 'sidesSouth',
   key: 'safe',
   name: 'Сейф',
   group: 'base',
@@ -168,6 +179,7 @@ def({
 });
 def({
   id: 194,
+  facing: 'sidesSouth',
   key: 'alchemy',
   name: 'Варочная стойка',
   group: 'machines',
@@ -200,6 +212,8 @@ def({
 });
 def({
   id: 209,
+  // A node's direction is set by the player; the kinds 7, 8 and 10 look the same any way.
+  recordFacing: (m) => (m <= 6 ? { kind: 'TransportTube', side: 4, upDown: true, fromNeighbours: true } : undefined),
   key: 'transportNode',
   name: 'Транспортный узел',
   group: 'factory',

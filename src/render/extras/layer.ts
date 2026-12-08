@@ -2,8 +2,8 @@
 
 import * as THREE from 'three';
 import { keepInTile, loadTexture, modelBasic, pixelTexture, toGeometry } from '../assets';
-import type { GeoArrays } from '../geometry';
-import type { ModelInstance } from '../mesher';
+import type { GeoArrays } from '../mesh/geometry';
+import type { ModelInstance } from '../mesh/mesher';
 import { buildExtras, type ExtraData } from './build';
 import type { Extra } from './collect';
 import { fontOf } from './font';

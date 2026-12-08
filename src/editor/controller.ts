@@ -12,12 +12,11 @@ import {
   moveChanges,
   pasteChanges,
   placeChanges,
-  setCell,
   transformRegionChanges,
   turnClip,
-  type Change,
   type Clip,
 } from './clip';
+import { setCell, type Change } from './change';
 import { EditHistory } from './history';
 import { nextOrientation, orientationRecord, turnBlockChanges } from './orient';
 

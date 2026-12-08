@@ -1,6 +1,6 @@
+import { FULL } from '../shape';
 import { all, topBottom, PARTICLESPRAY_MODELS, halfStep, pistonTex, repeaterTex, def } from '../define';
-import { FULL } from '../../render/faces';
-import type { Voxels } from '../../render/mesher';
+import type { Voxels } from '../../schematic/voxels';
 import { teFacing, teNumber, teSide, teString } from '../../schematic/tile-entities';
 import type { ModelPlace } from '../types';
 
@@ -44,6 +44,10 @@ def({
   tex: topBottom(313, 314, 314),
   color: '#4a6a7a',
 });
+/** The mixer and the barrels turn by their records; the other devices by their meta, which is their type. */
+const deviceFacing = (m: number) =>
+  m === 12 ? { kind: 'ConcreteMixer', side: 3 } : m === 13 || m === 14 ? { kind: 'Barrel', side: 3 } : undefined;
+
 // Devices 159 (SCHEMATIC.md 4.15). The meta is the type; the client still turns a model by it like any other
 // (2, 4, 5), unless the tile entity gives a facing.
 function devicePlace(v: Voxels, x: number, y: number, z: number, meta: number): ModelPlace | null {
@@ -77,6 +81,7 @@ const drawingTableTex = (s: number) => (s === 1 ? 752 : s === 0 ? 784 : s >= 4 ?
 
 def({
   id: 159,
+  recordFacing: deviceFacing,
   key: 'particlespray',
   name: 'Источник частиц',
   group: 'bak',
@@ -127,6 +132,7 @@ def({
 });
 def({
   id: 230,
+  facing: 'sixSides',
   key: 'detector',
   name: 'Детектор',
   group: 'bak',
@@ -136,6 +142,7 @@ def({
 });
 def({
   id: 33,
+  facing: 'sixSides',
   key: 'pistonBase',
   name: 'Поршень',
   group: 'bak',
@@ -146,6 +153,7 @@ def({
 });
 def({
   id: 29,
+  facing: 'sixSides',
   key: 'pistonStickyBase',
   name: 'Липкий поршень',
   group: 'bak',
@@ -156,6 +164,7 @@ def({
 });
 def({
   id: 34,
+  facing: 'sixSides',
   key: 'pistonExtension',
   name: 'Голова поршня',
   group: 'bak',
@@ -166,6 +175,7 @@ def({
 });
 def({
   id: 69,
+  facing: 'lever',
   key: 'lever',
   name: 'Рычаг',
   group: 'bak',
@@ -177,6 +187,7 @@ def({
 });
 def({
   id: 93,
+  facing: 'fromNorth',
   key: 'redstoneRepeater',
   name: 'Повторитель',
   group: 'bak',
@@ -188,6 +199,7 @@ def({
 });
 def({
   id: 94,
+  facing: 'fromNorth',
   key: 'redstoneRepeater',
   name: 'Повторитель (включён)',
   group: 'bak',
@@ -199,6 +211,7 @@ def({
 });
 def({
   id: 75,
+  facing: 'torch',
   key: 'torchRedstone',
   name: 'Красный факел (выкл.)',
   group: 'bak',
@@ -210,6 +223,7 @@ def({
 });
 def({
   id: 76,
+  facing: 'torch',
   key: 'torchRedstone',
   name: 'Красный факел',
   group: 'bak',

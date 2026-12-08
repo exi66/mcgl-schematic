@@ -1,5 +1,5 @@
 // Helpers the block definitions are written with, and the table they are put in.
-import { rgb, type Rgb } from '../render/biome';
+import { rgb, type Rgb } from './biome';
 import type { Side, BlockDef } from './types';
 
 export const all = (t: number) => () => t;

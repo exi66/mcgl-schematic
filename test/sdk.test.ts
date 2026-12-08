@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runTask } from '../src/plugins/sdk/tasks';
-import { PathOverlay, pathAt } from '../src/plugins/sdk/overlay-kit';
+import { PathOverlay, pathAt } from '../src/plugins/sdk/overlay';
 import { SchematicBuilder } from '../src/plugins/sdk/builder';
 import { cropSchematic } from '../src/schematic/crop';
 import { blockIndex } from '../src/schematic/schematic';

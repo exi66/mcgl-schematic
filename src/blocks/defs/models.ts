@@ -1,6 +1,6 @@
-import { box, FULL } from '../../render/faces';
+import { box, FULL } from '../shape';
 import { all, halfStep, def } from '../define';
-import type { Voxels } from '../../render/mesher';
+import type { Voxels } from '../../schematic/voxels';
 import { teFacing, teSide, teString } from '../../schematic/tile-entities';
 import type { ModelPlace } from '../types';
 
@@ -28,6 +28,7 @@ const POT = [
 // A player's head 187 has no shape of its own: the head is drawn from the tile entity (extras), a human one without it.
 def({
   id: 187,
+  recordFacing: () => ({ kind: 'Head', yaw: true }),
   key: 'skull',
   name: 'Голова игрока',
   group: 'base',
@@ -38,6 +39,7 @@ def({
 });
 def({
   id: 188,
+  recordFacing: (m) => (m === 1 ? { kind: 'FlowerPot', side: 3 } : undefined),
   key: 'flowerpot',
   name: 'Цветочный горшок',
   group: 'base',
@@ -70,8 +72,18 @@ function decorPlace(v: Voxels, x: number, y: number, z: number, meta: number): M
     table.push({ model: long ? 'table/tablecloth-2' : 'table/tablecloth-1', rotation, ...shift });
   return table;
 }
+/** Chairs, coffee tables and jars turn by their records. */
+const decorFacing = (m: number) =>
+  m === 1
+    ? { kind: 'Chair', side: 3 }
+    : m === 2
+      ? { kind: 'CoffeeTable', side: 2 }
+      : m === 3
+        ? { kind: 'Jar', side: 3 }
+        : undefined;
 def({
   id: 189,
+  recordFacing: decorFacing,
   key: 'decorate',
   name: 'Деревянный стол',
   group: 'base',

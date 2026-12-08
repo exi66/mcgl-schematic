@@ -2,7 +2,8 @@
 // step. Steps are kept as typed arrays (9 bytes a cell) and the oldest are dropped when they take too much.
 import type { Schematic } from '../schematic/schematic';
 import type { Box } from '../schematic/box';
-import { changesBox, type Change } from './clip';
+import { changesBox } from './clip';
+import { type Change } from './change';
 import type { NbtCompound } from '../schematic/nbt';
 import { setTileEntity } from '../schematic/tile-entities';
 

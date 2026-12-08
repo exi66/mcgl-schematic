@@ -17,7 +17,7 @@ import { Viewer, type CameraPose, type DisplayState, type NavMode, type ViewStat
 import { blockIndex, type Schematic } from '../schematic/schematic';
 import { Frame } from './Frame';
 import { useRafThrottle } from '@/hooks/use-raf-throttle';
-import { useViewportPointer } from './use-viewport-pointer';
+import { useViewportPointer } from '../hooks/use-viewport-pointer';
 import {
   ExploreHint,
   HoverCard,
@@ -26,13 +26,13 @@ import {
   hoverStyle,
   type BlockAt,
   type CardAction,
-} from './viewport-cards';
+} from './ViewportCards';
 import type { Object3D } from 'three';
 import { RotateCcw, RotateCw } from 'lucide-react';
 import { tileEntityAt } from '../schematic/tile-entities';
 import type { MeasureBox } from '../plugins';
 
-export type { CardAction } from './viewport-cards';
+export type { CardAction } from './ViewportCards';
 
 export interface ViewportHandle {
   fit(): void;

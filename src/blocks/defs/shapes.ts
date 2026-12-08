@@ -1,8 +1,6 @@
-import { box, FULL, type Bounds, type UvRot } from '../../render/faces';
-import { BIRCH_TINT, FOLIAGE_TINT, GRASS_TINT, SPRUCE_TINT } from '../../render/biome';
-import { gateBoxes } from '../../render/special';
-import { STAIRS } from '../../render/stairs';
-import type { Voxels } from '../../render/mesher';
+import { box, FULL, type Bounds, type UvRot, gateBoxes, STAIRS } from '../shape';
+import { BIRCH_TINT, FOLIAGE_TINT, GRASS_TINT, SPRUCE_TINT } from '../biome';
+import type { Voxels } from '../../schematic/voxels';
 import { all, def, BLOCKS } from '../define';
 
 // Stone wall 185 (render type 116): a post with arms towards walls, gates, stairs and solid blocks; a straight run
@@ -36,7 +34,7 @@ def({
   color: '#7a7a7a',
 });
 
-// Blocks tinted by the biome (see src/render/biome.ts).
+// Blocks tinted by the biome (see src/blocks/biome.ts).
 // Grass block 2: the top is tinted, the sides carry the grey fringe texture 38 over the painted one.
 def({
   id: 2,
@@ -76,14 +74,23 @@ def({
   color: '#5a9a3a',
 });
 
-// Plants and thin shapes, each drawn by its own client routine (src/render/special.ts).
+// Plants and thin shapes, each drawn by its own client routine (src/render/mesh/special.ts).
 export const plant = {
   group: 'base',
   opaque: false,
   pass: 'cutout',
 } as const;
-def({ ...plant, id: 116, key: 'liana', name: 'Джамп лиана', render: 'ladder', tex: all(389), color: '#4a8a3a' });
-def({ ...plant, id: 106, key: 'vine', name: 'Лоза', render: 'vine', tex: all(143), color: '#4a8a3a' });
+def({
+  ...plant,
+  id: 116,
+  facing: 'sides',
+  key: 'liana',
+  name: 'Джамп лиана',
+  render: 'ladder',
+  tex: all(389),
+  color: '#4a8a3a',
+});
+def({ ...plant, id: 106, facing: 'vine', key: 'vine', name: 'Лоза', render: 'vine', tex: all(143), color: '#4a8a3a' });
 def({ ...plant, id: 59, key: 'crops', name: 'Пшеница', render: 'crops', tex: (_s, m) => 88 + m, color: '#b8a040' });
 def({ ...plant, id: 204, key: 'waterlily', name: 'Лилия', render: 'lily', tex: all(76), color: '#208030' });
 def({ ...plant, id: 104, key: 'pumpkinStem', name: 'Семена тыквы', render: 'stem', tex: all(111), color: '#60a030' });
@@ -110,7 +117,16 @@ def({
   color: '#a8c8d8',
 });
 // Cocoa 197: a pod on a trunk side (meta & 3), bigger with age (meta >> 2).
-def({ ...plant, id: 197, key: 'cocoa', name: 'Какао-бобы', render: 'cocoa', tex: all(168), color: '#8a5a2a' });
+def({
+  ...plant,
+  id: 197,
+  facing: 'fromSouth',
+  key: 'cocoa',
+  name: 'Какао-бобы',
+  render: 'cocoa',
+  tex: all(168),
+  color: '#8a5a2a',
+});
 // Dragon egg 215 (render type 27): eight stacked boxes making an egg.
 const EGG = [
   [2, 1],
@@ -201,6 +217,7 @@ def({
 // Fence gate 107: the posts and, closed, the bars.
 def({
   id: 107,
+  facing: 'fromSouth',
   key: 'fenceGate',
   name: 'Калитка',
   group: 'base',
@@ -240,6 +257,7 @@ def({
 // Button 77 (stone): on a wall by meta & 7 (1 −X side, 2 +X, 3 −Z, 4 +Z, 6 ceiling); pressed (8) is flatter.
 def({
   id: 77,
+  facing: 'button',
   key: 'button',
   name: 'Кнопка',
   group: 'machines',
@@ -282,6 +300,7 @@ def({
 // Code lock 251: a panel on a wall by meta & 3 (0 −X, 1 +X, 2 −Z, 3 +Z); the open one (4) has the next texture.
 def({
   id: 251,
+  facing: 'codeLock',
   key: 'codePanel',
   name: 'Кодовый замок',
   group: 'machines',
@@ -320,6 +339,7 @@ const trapdoorBounds = (m: number): Bounds => {
 };
 def({
   id: 96,
+  facing: 'trapdoor',
   key: 'trapdoor',
   name: 'Люк',
   group: 'machines',
@@ -332,6 +352,7 @@ def({
 });
 def({
   id: 114,
+  facing: 'trapdoor',
   key: 'hatch',
   name: 'Железный люк',
   group: 'machines',

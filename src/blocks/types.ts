@@ -19,7 +19,7 @@ export type RenderKind =
   | 'lamp' // 138: light strip on the face given by meta
   | 'tube' // 172
   | 'fieldCube' // 229: translucent cube, no faces between neighbours
-  | 'model' // XML model from public/assets/models
+  | 'model' // XML model from public/assets/media/graph/block
   | 'cauldron' // 211: vanilla cauldron (meta 1 — witch cauldron model)
   | 'transport' // 212 pipe, 209 node: frame + glass by connections (src/render/transport.ts)
   | 'wedge' // 233: a diagonal half-block (src/render/wedge.ts)
@@ -77,10 +77,11 @@ export interface BlockDef {
   /** Every model the block can show (for loading), when `model` alone does not list them. */
   models?: readonly string[];
   /**
-   * Model picked by the neighbours (double chests): the model and a shift in blocks, or null when another block of
-   * the pair draws it. Replaces `model` when present.
+   * Model picked by the neighbours (double chests) or the tile entity: the model and a shift in blocks (several —
+   * a table under its cloth), or null when there is none to draw here (`boxes` are drawn then). Replaces `model` when
+   * present.
    */
-  place?: (v: Voxels, x: number, y: number, z: number, meta: number) => ModelPlace | null;
+  place?: (v: Voxels, x: number, y: number, z: number, meta: number) => ModelPlace | ModelPlace[] | null;
   /** Rotate the model by metadata like the client (2 → 180°, 4 → −90°, 5 → 90°). */
   rotateModel?: boolean;
   /** First slot of the edge texture of a `pane` (plus the meta). */

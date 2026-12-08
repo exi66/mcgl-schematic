@@ -1,3 +1,4 @@
+import { tileEntityAt } from '../schematic/tile-entities';
 import { variantKey } from '../blocks/pool';
 import type { Schematic } from '../schematic/schematic';
 import type { Voxels } from './mesher';
@@ -59,6 +60,10 @@ export function voxelsOf(s: Schematic, vis: Uint8Array, want: Visibility): Voxel
     meta: (x, y, z) => {
       if (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= L) return 0;
       return s.data[(y * L + z) * W + x];
+    },
+    te: (x, y, z) => {
+      if (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= L) return undefined;
+      return tileEntityAt(s, (y * L + z) * W + x);
     },
   };
 }

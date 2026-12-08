@@ -1,4 +1,8 @@
-import { all, topBottom, PARTICLESPRAY_MODELS, pistonTex, repeaterTex, def } from '../define';
+import { all, topBottom, PARTICLESPRAY_MODELS, halfStep, pistonTex, repeaterTex, def } from '../define';
+import { FULL } from '../../render/faces';
+import type { Voxels } from '../../render/mesher';
+import { teFacing, teNumber, teSide, teString } from '../../schematic/tile-entities';
+import type { ModelPlace } from '../types';
 
 // ── 4.2 BAK ───────────────────────────────────────────────────────────────────
 def({
@@ -40,17 +44,52 @@ def({
   tex: topBottom(313, 314, 314),
   color: '#4a6a7a',
 });
+// Devices 159 (TILE-ENTITIES.md 4.15). The meta is the type; the client still turns a model by it like any other
+// (2, 4, 5), unless the tile entity gives a facing.
+function devicePlace(v: Voxels, x: number, y: number, z: number, meta: number): ModelPlace | null {
+  const te = v.te?.(x, y, z);
+  const model = PARTICLESPRAY_MODELS[meta];
+  if (!model || meta === 10) return null;
+  if (meta === 11) return drawingTable(v, x, y, z);
+  const rotation = teFacing(te) ?? (meta < 10 ? meta : 0);
+  if (meta === 13) {
+    const wood = Math.min(Math.max(teNumber(te, 'variant') ?? 0, 0), 4);
+    return { model: `barrel/barrel${wood + 1}_squad`, rotation };
+  }
+  return { model, rotation };
+}
+
+/** A pair of drawing tables is one model, drawn by one of the two; without a record the pair is found by neighbours. */
+function drawingTable(v: Voxels, x: number, y: number, z: number): ModelPlace | null {
+  const te = v.te?.(x, y, z);
+  const part = teString(te, 'part');
+  if (part === 'second') return null;
+  if (part === 'main') return { model: 'drawtable', rotation: teFacing(te), ...halfStep(teSide(te, 'other')) };
+  const pair = (dx: number, dz: number) => v.id(x + dx, y, z + dz) === 159 && v.meta(x + dx, y, z + dz) === 11;
+  if (pair(-1, 0) || pair(0, -1)) return null;
+  if (pair(1, 0)) return { model: 'drawtable', rotation: 3, ...halfStep(5) };
+  if (pair(0, 1)) return { model: 'drawtable', rotation: 4, ...halfStep(3) };
+  return { model: 'drawtable' };
+}
+
+/** A single drawing table (meta 10) is a cube: planks below, a top and two kinds of sides. */
+const drawingTableTex = (s: number) => (s === 1 ? 752 : s === 0 ? 784 : s >= 4 ? 753 : 754);
+
 def({
   id: 159,
   key: 'particlespray',
   name: 'Источник частиц',
   group: 'bak',
   render: 'model',
-  tex: (s, m) => (m === 0 && (s === 0 || s === 1) ? 310 : 311),
+  tex: (s, m) => (m === 10 ? drawingTableTex(s) : m === 0 && (s === 0 || s === 1) ? 310 : 311),
   opaque: false,
-  // Model by meta, as the client picks it (the tile entity type follows the meta). The meta is the type,
-  // not a direction, so these models are not rotated.
-  model: (m) => PARTICLESPRAY_MODELS[m],
+  // Model by meta, as the client picks it (the tile entity type follows the meta).
+  model: (m) => (m === 10 ? undefined : PARTICLESPRAY_MODELS[m]),
+  models: [...new Set(Object.values(PARTICLESPRAY_MODELS)), 'barrel/barrel2_squad'],
+  place: devicePlace,
+  // The cells that are cubes: the particle source and the single drawing table.
+  boxes: (_v, _x, _y, _z, m) => (m === 0 || m === 10 ? [FULL] : []),
+  metaName: (m) => (m === 13 ? 'Деревянная бочка' : m === 14 ? 'Металлическая бочка' : undefined),
   color: '#7c5fb0',
 });
 def({ id: 132, key: 'nuclearStone', name: 'Уран', group: 'bak', render: 'cube', tex: all(282), color: '#53c043' });

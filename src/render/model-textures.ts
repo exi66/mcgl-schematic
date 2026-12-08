@@ -22,9 +22,18 @@ export const isHdAtlas = (side: number): boolean => side >= ATLAS_HD_SIZE;
 /** "door_wood@mirror" is the model "door_wood" mirrored; the files are those of "door_wood". */
 export const modelFile = (name: string): string => name.replace(/@mirror$/, '');
 
-/** Model texture url: "factory/node-1" → models/factory/node-1/node-1.png, the HD one when it exists and `hd`. */
-export function modelTextureUrl(base: string, name: string, hd: boolean): string {
+/**
+ * A model's files under assets/, without the extension, laid out as in the client: "factory/node-1" →
+ * media/graph/block/factory/node-1/node-1, a mob's "mob:crab" → media/graph/mob/crab/crab.
+ */
+export function modelPath(name: string): string {
   const file = modelFile(name);
-  const short = file.split('/').pop();
-  return `${base}assets/models/${file}/${short}${hd && HD_MODELS.has(file) ? '_hd' : ''}.png`;
+  const mob = file.startsWith('mob:');
+  const dir = mob ? file.slice('mob:'.length) : file;
+  return `media/graph/${mob ? 'mob' : 'block'}/${dir}/${dir.split('/').pop()}`;
+}
+
+/** Model texture url, the HD one when it exists and `hd`. */
+export function modelTextureUrl(base: string, name: string, hd: boolean): string {
+  return `${base}assets/${modelPath(name)}${hd && HD_MODELS.has(modelFile(name)) ? '_hd' : ''}.png`;
 }

@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { animatePositions, buildModelGeometry, parseAnimation, parseModel, quatMul, quatSlerp } from '@/render/model';
 
-const read = (p: string) => readFileSync(`public/assets/models/${p}`, 'utf8');
+const read = (p: string) =>
+  readFileSync(`public/assets/media/graph/${p.startsWith('particle') ? 'mob' : 'block'}/${p}`, 'utf8');
 
 describe('model animation', () => {
   it.each([

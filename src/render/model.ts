@@ -1,4 +1,4 @@
-// Block models from public/assets/models/<name>/<name>.xml (the game's model format).
+// Models from public/assets/media/graph/{block,mob}/<name>/<name>.xml (the game's model format).
 // A model is a tree of boxes. Each node: position (blocks), orientation (quaternion), offset (box centre,
 // blocks), size (pixels), scale, and a UV unwrap of 6 faces on the model texture (texwidth × texheight).
 // Animations (<model>_<name>.xml, keyframes per node) are played by animatePositions; the viewer plays "run".

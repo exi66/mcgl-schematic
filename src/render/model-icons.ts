@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildModelGeometry, parseModel } from './model';
-import { modelTextureUrl } from './model-textures';
+import { modelPath, modelTextureUrl } from './model-textures';
 
 const BASE = import.meta.env.BASE_URL;
 const ICON_SIZE = 64;
@@ -49,9 +49,8 @@ async function renderModelIcon(name: string, hd: boolean): Promise<string | null
   const renderer = getRenderer();
   if (!renderer) return null; // no WebGL: stays null for good (cached)
 
-  const short = name.split('/').pop();
   const [xml, tex] = await Promise.all([
-    fetch(`${BASE}assets/models/${name}/${short}.xml`).then((r) => {
+    fetch(`${BASE}assets/${modelPath(name)}.xml`).then((r) => {
       if (!r.ok) throw new Error(`${r.status}`);
       return r.text();
     }),

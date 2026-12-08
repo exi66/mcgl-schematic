@@ -1,3 +1,5 @@
+import { Fragment } from 'react';
+import type { NbtCompound, NbtValue } from '../schematic/nbt';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { blockDef, blockDescription, blockName } from '../blocks/pool';
@@ -22,6 +24,35 @@ export interface CardAction {
 export interface BlockAt extends Cell {
   id: number;
   meta: number;
+  /** The cell's tile entity record. */
+  record?: NbtCompound;
+}
+
+/** A value of a record as one line: items as "id:damage × count" with the block's name when the item is a block. */
+function recordValue(v: NbtValue): string {
+  if (Array.isArray(v)) return v.map(recordValue).join(', ');
+  if (ArrayBuffer.isView(v)) return Array.from(v as Int8Array).join(' ');
+  if (typeof v !== 'object') return String(v);
+  const { id, Damage: damage, Count: count } = v;
+  if (typeof id !== 'number') return JSON.stringify(v);
+  const meta = typeof damage === 'number' ? damage : 0;
+  const name = blockDef(id) ? ` ${blockName(id, meta)}` : '';
+  return `${id}:${meta}${typeof count === 'number' && count > 1 ? ` × ${count}` : ''}${name}`;
+}
+
+/** What the record holds, without its address. Keys and values are the file's own. */
+function RecordRows({ record }: { record: NbtCompound }) {
+  const rows = Object.entries(record).filter(([k]) => !['id', 'x', 'y', 'z'].includes(k));
+  return (
+    <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 border-t pt-2 leading-5">
+      {rows.map(([k, v]) => (
+        <Fragment key={k}>
+          <dt className="text-muted-foreground">{k}</dt>
+          <dd className="min-w-0 break-words select-text">{recordValue(v)}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
 }
 
 /** Controls hint shown in place of the toolbar while the explore mode holds the mouse (as in shulkr). */
@@ -177,6 +208,7 @@ export function InfoCard({
         </div>
       </div>
       {desc && <div className="mt-2 leading-relaxed text-muted-foreground">{desc}</div>}
+      {block.record && <RecordRows record={block.record} />}
       {!blockDef(block.id) && <div className="mt-2 text-muted-foreground">{t('block.stubLong')}</div>}
       {actions.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5">

@@ -104,13 +104,24 @@ export const PARTICLESPRAY_MODELS: Record<number, string> = {
   10: 'drawtable', // проектировочный стол
   11: 'drawtable',
   12: 'concrete_mixer/v2', // бетономешалка
-  13: 'barrel/barrel1_squad', // бочки: дуб, сосна, берёза, свитения, пальма
-  14: 'barrel/barrel2_squad',
+  // In the world a wooden barrel is 13 (the wood is in the tile entity) and a metal one is 14; 13…18 are the metas of
+  // the items, and 15…18 are kept for schematics made with them.
+  13: 'barrel/barrel1_squad',
+  14: 'barrel/metal',
   15: 'barrel/barrel3_squad',
   16: 'barrel/barrel4_squad',
   17: 'barrel/barrel5_squad',
-  18: 'barrel/metal', // металлическая бочка
+  18: 'barrel/metal',
 };
+
+/** Half a block towards a side (2…5): where a model shared by two cells stands. */
+export function halfStep(side: number | undefined): { dx?: number; dz?: number } {
+  if (side === 2) return { dz: -0.5 };
+  if (side === 3) return { dz: 0.5 };
+  if (side === 4) return { dx: -0.5 };
+  if (side === 5) return { dx: 0.5 };
+  return {};
+}
 
 /**
  * Furnace 61 (62 — burning). Meta 0..7: ordinary furnace, front = meta (0 → +Z); meta ≥ 8: electric furnace,

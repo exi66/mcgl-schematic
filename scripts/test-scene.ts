@@ -106,7 +106,7 @@ export function variants(d: BlockDef): number[] {
     case 172:
       return range(0, 3);
     case 159: // particle source, MEU container, crusher, transmitter, factory parts, draw table, concrete mixer, barrels
-      return range(0, 18);
+      return range(0, 14);
     case 61: // furnace: front by meta; 8+ — electric furnace
       return [0, 2, 3, 4, 5, 8, 10, 11, 12, 13];
     case 62:

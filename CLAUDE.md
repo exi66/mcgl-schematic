@@ -28,6 +28,8 @@ browser (Playwright): `?url=./examples/all-blocks.schematic`, the dev build expo
 - **Self-contained.** The game client and server may be read to learn mechanics, but the repo must not reference
   them (no absolute paths, no imports, no links in docs). Every resource used is copied in. Paths to the client
   and server sources are not stored here — ask the user.
+  One exception at runtime: the skins of player heads are asked from the game's forum (`src/render/extras/skins.ts`),
+  with the default skin of the race when there is none.
 - **Faithful to the game client.** Rendering is ported from the client's code (RenderBlocks, block classes,
   texture FX, XML models), not invented. When adding a block, find its class in the client: texture per side and
   meta, render type, bounds, connections. Write down where a behaviour came from in a comment.
@@ -67,7 +69,8 @@ src/editor/      the editor, no UI: clip.ts (regions: copy, paste, fill, turn, m
 src/blocks/      pool.ts — public face of the block table (id → render kind, textures, model, pass); defs/ — the definitions
                  (one file per group of the client's code, loaded in order); define.ts (`def()`, helpers), types.ts;
                  iteminfo — game names; doc-notes.json — notes for BLOCKS.md
-src/render/      mesher.ts (geometry per block kind), faces.ts (client face/UV code), model.ts (XML models),
+src/render/      mesher.ts (geometry per block kind), extras/ (what tile entity records add: collect.ts — per block,
+                 ported from the client's tile entity renderers; build.ts — geometry; layer.ts — three.js), faces.ts (client face/UV code), model.ts (XML models),
                  transport.ts (transport pipes, port of render type 130), special.ts (shapes transcribed from the client's quad
                  code: fire, crops, vine, pane, cocoa…), plants.ts, stairs.ts, mechanisms.ts, texfx.ts (animated tiles),
                  viewer.ts (three.js scene, cameras, slicing), pick.ts (voxel and ray picking, pure), visibility.ts (slice / hidden / highlight → visibility per cell), assets.ts (textures, atlas, materials), markers.ts (hover / selected / measure outlines, plugin layers), camera-rig.ts (cameras, orbit / plan / explore controls, link pose), asset-store.ts (atlas, materials, models, texture pack switch), paste-ghost.ts, explore.ts (first person), overlays.ts, mipmaps.ts (atlas mip levels, per tile)
@@ -95,7 +98,9 @@ src/plugins/     plugin contract (api.ts), sdk/ (what plugins build on: Schemati
 src/app/         loading, file picker, URL state (url.ts: every link parameter), material list export
                  (Markdown / forum BBCode), document.ts (`DocumentStore`: the open schematic, source, unsaved, `guard`; no React) with its hook use-document.ts, use-editor-bridge.ts, use-view-state.ts (camera pose, slice, hidden / highlighted blocks), use-display-settings.ts, use-plugin-host.tsx (plugin hosts, window, slots), hotkeys.ts (viewer and editor keys), source.ts
 scripts/         test scene and icon generation (run with tsx)
-public/assets/   terrain.png, fx-icons.png (generated), models/<name>/<last part>.xml|png (client layout)
+public/assets/   terrain.png, fx-icons.png (generated); the client's files under the client's own paths:
+                 media/graph/{block,mob,item}/ (its bin/media/graph; a model is <name>/<last part>.xml|png) and
+                 mob/, gui/, fonts/ (from its jar); data/ — tables taken from the client's classes (items, mobs, font)
 ```
 
 ## Adding a block
@@ -107,7 +112,7 @@ After a change to the pool run `pnpm make:blocks-doc` (it remakes the table of t
 2. Add it to `src/blocks/pool.ts` (`def({...})`). New shapes go to `src/render/mesher.ts` as a render kind.
    Every client render type already has a sample block (table "Типы отрисовки и образцы" in `BLOCKS.md`): copy its
    `def` and change textures/bounds; `src/render/special.ts` keeps the client's quad code for shapes without a helper.
-3. Models: copy `<model>.xml` and `.png` into `public/assets/models/<name>/`; `MODEL_NAMES` picks them up.
+3. Models: copy `<model>.xml` and `.png` into `public/assets/media/graph/block/<name>/`; `MODEL_NAMES` picks them up.
    If the model declares a `run` animation (`<animations>` in the xml), also copy `<model>_run.xml`: it plays in a loop
    (`animatePositions` in `src/render/model.ts`, driven by the viewer's animation loop and the "animation" display
    switch). Other animations (`open` of chests, cupboards, nodes) need a player and are not played on purpose.
@@ -120,8 +125,11 @@ After a change to the pool run `pnpm make:blocks-doc` (it remakes the table of t
 - Block metadata is a whole byte, not 4 bits (the game has metas above 15, e.g. barrels 159:16–18).
 - Never mirror the scene: plan view is a rotation, oriented as the map of the game and the Mapart preview (screen up
   = −Z, right = +X, down = +Z).
-- Blocks without tile entity data (schematics exported by the game have none) are drawn as the client draws
-  them without it; connections that the client stores there (transport pipes) are derived from neighbours.
+- Tile entity records: the format is `TILE-ENTITIES.md` (keep it in step with the code; it is written for people who
+  do not read the code). `src/schematic/tile-entities.ts` ties a record to the block of its cell; the mesher reads it
+  through `Voxels.te`. Blocks without a record (schematics exported by the game have none) are drawn as the client
+  draws them without it; connections that the client stores there (transport pipes) are derived from neighbours.
+- Block 159 in the world: meta 13 is any wooden barrel, 14 the metal one (13…18 are item metas).
 - UI: shadcn `@exi/theme`.
 - Settings: `useStored(key, init, { schema, override })` → localStorage `mcgl-schematic:<key>`; always pass a zod
   schema. The theme is `useDarkTheme` → localStorage `theme` = `light | dark` (plain string, the starter's format,

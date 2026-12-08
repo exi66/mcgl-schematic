@@ -24,6 +24,10 @@ export const TAG = {
 
 export class NbtError extends Error {}
 
+/** Tags the values of a read compound had, and the item tags of read lists: what writing them back needs. */
+export const COMPOUND_TAGS = new WeakMap<NbtCompound, Record<string, number>>();
+export const LIST_TAGS = new WeakMap<NbtValue[], number>();
+
 class Reader {
   private pos = 0;
   private readonly view: DataView;
@@ -123,15 +127,19 @@ class Reader {
         const len = this.i32();
         const list: NbtValue[] = [];
         for (let i = 0; i < len; i++) list.push(this.payload(itemTag, depth + 1));
+        LIST_TAGS.set(list, itemTag);
         return list;
       }
       case TAG.Compound: {
         const obj: NbtCompound = {};
+        const tags: Record<string, number> = {};
+        COMPOUND_TAGS.set(obj, tags);
         for (;;) {
           const t = this.u8();
           if (t === TAG.End) break;
           const name = this.str();
           obj[name] = this.payload(t, depth + 1);
+          tags[name] = t;
         }
         return obj;
       }

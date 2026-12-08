@@ -14,7 +14,7 @@ import {
 } from './assets';
 import type { AtlasMips } from './mipmaps';
 import { animatePositions, buildModelGeometry, mirrorModelX, parseModel } from './model';
-import { HD_MODELS, modelFile, modelTextureUrl } from './model-textures';
+import { HD_MODELS, modelFile, modelPath, modelTextureUrl } from './model-textures';
 import { CANVAS_FONT } from './overlays';
 
 import { AtlasAnimator } from './texfx';
@@ -83,42 +83,50 @@ export class AssetStore {
     const atlas = await loadAtlas(target);
     this.hdModels = atlas.hd;
     this.adoptAtlas(atlas);
-    const terrain = atlas.texture;
-    this.materials = makeMaterials(terrain);
-    const basic = modelBasic;
-    await Promise.all(
-      MODEL_NAMES.map(async (name) => {
-        try {
-          // "door_wood@mirror" — the model of "door_wood" mirrored along X (the right-hand version).
-          const file = modelFile(name);
-          const [xml, tex] = await Promise.all([
-            // "factory/node-1" → models/factory/node-1/node-1.xml (as the client lays out its models).
-            fetch(`${base}assets/models/${file}/${file.split('/').pop()}.xml`).then((r) => {
-              if (!r.ok) throw new Error(`${r.status}`);
-              return r.text();
-            }),
-            loadTexture(modelTextureUrl(base, name, this.hdModels)),
-          ]);
-          const def = name.endsWith('@mirror') ? mirrorModelX(parseModel(file, xml)) : parseModel(name, xml);
-          const geometry = toGeometry(buildModelGeometry(def));
-          const animation = await loadRunAnimation(base, name, def, geometry);
-          this.models.set(name, {
-            animation,
-            geometry,
-            material: basic({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide }),
-            ghost: basic({
-              map: tex,
-              transparent: true,
-              opacity: GHOST_OPACITY,
-              depthWrite: false,
-              side: THREE.DoubleSide,
-            }),
-          });
-        } catch (e) {
-          console.warn(`Модель ${name} не загрузилась:`, e);
-        }
-      }),
-    );
+    this.materials = makeMaterials(atlas.texture);
+    await Promise.all(MODEL_NAMES.map((name) => this.loadModel(name)));
+  }
+
+  /** Loads a model unless it is there already (mobs made as models are loaded when a schematic has them). */
+  loadModel(name: string): Promise<void> {
+    let loading = this.loading.get(name);
+    if (!loading) this.loading.set(name, (loading = this.readModel(name)));
+    return loading;
+  }
+
+  private readonly loading = new Map<string, Promise<void>>();
+
+  private async readModel(name: string): Promise<void> {
+    const base = import.meta.env.BASE_URL;
+    try {
+      // "door_wood@mirror" — the model of "door_wood" mirrored along X (the right-hand version).
+      const file = modelFile(name);
+      const [xml, tex] = await Promise.all([
+        fetch(`${base}assets/${modelPath(name)}.xml`).then((r) => {
+          if (!r.ok) throw new Error(`${r.status}`);
+          return r.text();
+        }),
+        loadTexture(modelTextureUrl(base, name, this.hdModels)),
+      ]);
+      const def = name.endsWith('@mirror') ? mirrorModelX(parseModel(file, xml)) : parseModel(name, xml);
+      const geometry = toGeometry(buildModelGeometry(def));
+      // A machine runs; a mob made as a model (a statue, a spawner) stands still.
+      const animation = name.startsWith('mob:') ? undefined : await loadRunAnimation(base, name, def, geometry);
+      this.models.set(name, {
+        animation,
+        geometry,
+        material: modelBasic({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide }),
+        ghost: modelBasic({
+          map: tex,
+          transparent: true,
+          opacity: GHOST_OPACITY,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+      });
+    } catch (e) {
+      console.warn(`Модель ${name} не загрузилась:`, e);
+    }
   }
 
   /** Switches the terrain atlas at runtime (null = built-in terrain.png). */

@@ -1,5 +1,6 @@
 import i18next from 'i18next';
 import { gunzip, isGzip, readNbt, type NbtCompound, type NbtValue } from './nbt';
+import { bindTileEntities } from './tile-entities';
 
 /** MCEdit .schematic contents. Index of a block: (y * length + z) * width + x. */
 export interface Schematic {
@@ -70,7 +71,9 @@ export function schematicFromNbt(root: NbtCompound): Schematic {
         (t) => typeof t === 'object' && !Array.isArray(t) && !ArrayBuffer.isView(t),
       ) as NbtCompound[])
     : [];
-  return { width, height, length, blocks, data, tileEntities: te, warnings };
+  const schematic = { width, height, length, blocks, data, tileEntities: te, warnings };
+  bindTileEntities(schematic);
+  return schematic;
 }
 
 /** Parses a .schematic file (gzip-compressed or raw NBT). */

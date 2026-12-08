@@ -32,5 +32,6 @@ def({
   opaque: false,
   pass: 'cutout',
   model: (m) => (m === 1 ? 'halloween/cauldron_empty' : undefined),
+  models: ['empty', 'min', 'middle', 'full'].map((n) => `halloween/cauldron_${n}`),
   color: '#3a3a3a',
 });

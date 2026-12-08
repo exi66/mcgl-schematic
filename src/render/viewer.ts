@@ -10,6 +10,8 @@ import type { Schematic } from '../schematic/schematic';
 import { CameraRig } from './camera-rig';
 import type { GeoArrays } from './geometry';
 import { meshRegion, type ModelInstance, type Voxels } from './mesher';
+import type { Extra } from './extras/collect';
+import { ExtrasLayer } from './extras/layer';
 import { modelRotationDeg } from './model';
 
 import { disposeObject, makeGrid, type Cell } from './overlays';
@@ -149,7 +151,7 @@ export class Viewer {
       cameraChanged: () => this.onCameraChange?.(),
       exploreLockChanged: (l) => this.onExploreLock?.(l),
     });
-    this.scene.add(this.content);
+    this.scene.add(this.content, this.extras.group);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
     this.rig.setupControls();
@@ -326,6 +328,8 @@ export class Viewer {
     this.assets.animatedModels.clear();
     this.chunkMeshes.clear();
     this.chunkModels.clear();
+    this.chunkExtras.clear();
+    this.extras.clear();
     this.modelMeshes = [];
     for (const obj of [...this.content.children]) {
       this.content.remove(obj);
@@ -337,6 +341,11 @@ export class Viewer {
   /** The meshes of each chunk (by "cx,cz") and the models standing in it, so that a chunk can be rebuilt alone. */
   private chunkMeshes = new Map<string, THREE.Object3D[]>();
   private chunkModels = new Map<string, { normal: ModelInstance[]; ghost: ModelInstance[] }>();
+  private chunkExtras = new Map<string, Extra[]>();
+  private readonly extras = new ExtrasLayer(
+    () => this.assets.materials?.cutout,
+    () => this.requestRender(),
+  );
   /** The instanced meshes of the models (all chunks together). */
   private modelMeshes: THREE.Object3D[] = [];
 
@@ -396,6 +405,7 @@ export class Viewer {
     }
     this.chunkMeshes.set(key, meshes);
     this.chunkModels.set(key, models);
+    this.chunkExtras.set(key, a.extras);
   }
 
   /** The instanced meshes of all models, from the models of every chunk. */
@@ -411,6 +421,18 @@ export class Viewer {
     }
     this.addModels(normal, false);
     if (ghost.length > 0) this.addModels(ghost, true);
+    void this.showExtras();
+  }
+
+  /** What the tile entities add; their data loads on first use, and mobs made as models join the models. */
+  private async showExtras(): Promise<void> {
+    const all = [...this.chunkExtras.values()].flat();
+    const mobs = await this.extras.show(all);
+    if (!mobs) return;
+    await Promise.all(mobs.map((m) => this.assets.loadModel(m.model)));
+    if (this.disposed) return;
+    this.addModels(mobs, false);
+    this.requestRender();
   }
 
   /**
@@ -458,7 +480,8 @@ export class Viewer {
       const mesh = new THREE.InstancedMesh(model.geometry, ghost ? model.ghost : model.material, arr.length);
       arr.forEach((inst, i) => {
         // glTranslate(x + 0.5, y, z + 0.5) then glRotatef(angle, 0, 1, 0).
-        rot.makeRotationY(THREE.MathUtils.degToRad(modelRotationDeg(inst.rotation)));
+        rot.makeRotationY(THREE.MathUtils.degToRad(inst.angle ?? modelRotationDeg(inst.rotation)));
+        if (inst.scale) rot.scale(new THREE.Vector3(inst.scale, inst.scale, inst.scale));
         mtx.makeTranslation(inst.x + 0.5 + (inst.dx ?? 0), inst.y, inst.z + 0.5 + (inst.dz ?? 0)).multiply(rot);
         mesh.setMatrixAt(i, mtx);
       });

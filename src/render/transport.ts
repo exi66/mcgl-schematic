@@ -1,19 +1,29 @@
 // Transport pipe (212) and node (209), ported from the game client's renderer (RenderBlocks, render type 130).
-// The client keeps the pipe's connections in its tile entity; a schematic has none, so they are derived from
-// neighbours with the client's own rule (see pipeConnections). The geometry code below is a line-by-line port
+// The client keeps the pipe's connections, direction and colours in its tile entity (TILE-ENTITIES.md 4.17); a
+// schematic without the record has them derived from neighbours with the client's own rule (see pipeConnections).
+// The geometry code below is a line-by-line port
 // of the client method; `R` stands in for its RenderBlocks state (current bounds, UV rotation, texture).
 
 /* eslint-disable */
 import type { Voxels } from './mesher';
+import type { NbtCompound } from '../schematic/nbt';
 import { SIDE_DX as DX, SIDE_DY as DY, SIDE_DZ as DZ } from './sides';
 import { faceBottom, faceNegX, faceNegZ, facePosX, facePosZ, faceTop, SHADE, type Bounds, type UvRot } from './faces';
 import type { GeoBuilder } from './geometry';
+import { rgb, type Rgb } from './biome';
+import { teNumber, teSide } from '../schematic/tile-entities';
 
 export const TRANSPORT_PIPE = 212;
 export const TRANSPORT_NODE = 209;
 
 /** Steel block texture: the pipe frame rods. */
 const STEEL = 497;
+
+/** The dye colours (the marks of nodes 1 and 4). */
+const DYES: Rgb[] = [
+  1908001, 11546150, 6192150, 8606770, 3949738, 8991416, 1481884, 10329495, 4673362, 15961002, 8439583, 16701501,
+  3847130, 13061821, 16351261, 16383998,
+].map(rgb);
 
 /** Opposite side. */
 const OPP = [1, 0, 3, 2, 5, 4];
@@ -24,7 +34,7 @@ const isTube = (id: number) => id === TRANSPORT_PIPE || id === TRANSPORT_NODE;
 
 /**
  * Side a node points to. The client keeps it in the tile entity (set on placing, then adjusted by the node's
- * type); a schematic has none, so it is derived with the client's own search over the neighbours, starting
+ * type); without the record it is derived with the client's own search over the neighbours, starting
  * from the default direction −X:
  * 0, 2 — the first container around (−X, +X, down, up, −Z, +Z);
  * 4 — the last side with a pipe whose opposite side also has one (a straight pass-through);
@@ -33,6 +43,8 @@ const isTube = (id: number) => id === TRANSPORT_PIPE || id === TRANSPORT_NODE;
  * other types keep the default.
  */
 export function nodeDirection(v: Voxels, x: number, y: number, z: number): number {
+  const stored = teSide(v.te?.(x, y, z), 'facing');
+  if (stored !== undefined) return stored;
   const meta = v.meta(x, y, z);
   const nid = (s: number) => v.id(x + DX[s], y + DY[s], z + DZ[s]);
   const tube = (s: number) => isTube(nid(s));
@@ -74,6 +86,8 @@ export function nodeDirection(v: Voxels, x: number, y: number, z: number): numbe
  * direction side, 0/2 also connect on that side to a container.
  */
 export function pipeConnections(v: Voxels, x: number, y: number, z: number): number {
+  const stored = teNumber(v.te?.(x, y, z), 'connections');
+  if (stored !== undefined) return stored & 63;
   const self = v.id(x, y, z);
   const isNode = self === TRANSPORT_NODE;
   const color = self === TRANSPORT_PIPE ? v.meta(x, y, z) : -1;
@@ -117,6 +131,8 @@ class PipeRenderer {
   tex = STEEL;
   /** Texture per side overriding `tex` (the client's world-aware block texture of a node). */
   texSide: number[] | null = null;
+  /** Colour the next faces are multiplied by (a dye mark). */
+  tint: Rgb | undefined;
   constructor(
     private readonly g: GeoBuilder,
     private readonly v: Voxels,
@@ -132,7 +148,8 @@ class PipeRenderer {
   /** A single face of the current bounds at a (possibly shifted) block position. */
   face(side: number, x: number, y: number, z: number, tex: number): void {
     const sh = SHADE[side];
-    this.g.color(sh, sh, sh);
+    const [r, g, b] = this.tint ?? [1, 1, 1];
+    this.g.color(sh * r, sh * g, sh * b);
     FACES[side](this.g, x, y, z, this.b, tex, this.rot[side]);
   }
 
@@ -181,25 +198,43 @@ export function setOpaqueTest(f: (id: number) => boolean): void {
 
 /**
  * The node-specific part of render type 130 (client: the `transportNode` branch before the frame rods).
- * `dir` is the node's direction (see nodeDirection), `bits` its connections. Tint and powered/filter states
- * live in the tile entity and are not drawn: faces are white, filters are the plain type.
+ * `dir` is the node's direction (see nodeDirection), `bits` its connections. `sideColors` (node 1) and `markColor`
+ * (node 4, there while the node is powered) come from the tile entity.
  */
-function drawNodeBody(R: PipeRenderer, x: number, y: number, z: number, bits: number, meta: number, dir: number): void {
+function drawNodeBody(
+  R: PipeRenderer,
+  x: number,
+  y: number,
+  z: number,
+  bits: number,
+  meta: number,
+  dir: number,
+  te: NbtCompound | undefined,
+): void {
   const p = 1 / 16;
   /** Face of side s pulled `o` into the block (the client passes block position ∓ o with the side's own bound). */
   const inset = (s: number, o: number, tex: number) => R.face(s, x - DX[s] * o, y - DY[s] * o, z - DZ[s] * o, tex);
   const axis = (s: number) => s >> 1;
   if (meta === 1) {
     R.bounds(0, 0, 0, 1, 1, 1);
+    // A filtering node has a mark colour per side and shows its panels on the direction side too.
+    const marks = te?.sideColors instanceof Int8Array ? te.sideColors : null;
     for (let s = 0; s < 6; s++) {
-      if (s !== dir) inset(s, 0.1875, 864 + ((bits >> s) & 1 ? 2 : 4));
+      if (s === dir && !marks) continue;
+      const mark = marks?.[s] ?? 0;
+      R.tint = mark > 0 ? DYES[mark] : undefined;
+      inset(s, 0.1875, mark > 0 ? 869 : 864 + ((bits >> s) & 1 ? 2 : 4));
     }
+    R.tint = undefined;
   } else if (meta === 3 || meta === 5) {
     R.bounds(0, 0, 0, 1, 1, 1);
     inset(dir, 0.1875, 866);
   } else if (meta === 4) {
     R.bounds(p, p, p, 15 * p, 15 * p, 15 * p);
+    const mark = teNumber(te, 'markColor');
+    R.tint = mark === undefined ? undefined : DYES[mark];
     for (let s = 0; s < 6; s++) if (axis(s) !== axis(dir)) inset(s, 0.126, 869);
+    R.tint = undefined;
   } else if (meta === 6) {
     R.bounds(p, p, p, 15 * p, 15 * p, 15 * p);
     for (let s = 0; s < 6; s++) if (s !== OPP[dir]) inset(s, 0.126, 870);
@@ -247,9 +282,10 @@ export function drawTransportPipe(g: GeoBuilder, v: Voxels, x: number, y: number
     var4 = z;
   const var5 = pipeConnections(v, x, y, z);
   const isNode = v.id(x, y, z) === TRANSPORT_NODE;
-  // Pipe colour = meta; a node keeps it in its tile entity — drawn black (0).
-  const color = isNode ? 0 : v.meta(x, y, z);
-  if (isNode) drawNodeBody(R, x, y, z, var5, v.meta(x, y, z), nodeDirection(v, x, y, z));
+  const te = v.te?.(x, y, z);
+  // Pipe colour = meta; a node keeps it in its tile entity — black (0) without the record.
+  const color = isNode ? (teNumber(te, 'pipe') ?? 0) : v.meta(x, y, z);
+  if (isNode) drawNodeBody(R, x, y, z, var5, v.meta(x, y, z), nodeDirection(v, x, y, z), te);
   const var7 = (var5 & 32) > 0;
   const var8 = (var5 & 16) > 0;
   const var9 = (var5 & 8) > 0;

@@ -28,6 +28,7 @@ import {
   type CardAction,
 } from './viewport-cards';
 import type { Object3D } from 'three';
+import { tileEntityAt } from '../schematic/tile-entities';
 import type { MeasureBox } from '../plugins';
 
 export type { CardAction } from './viewport-cards';
@@ -122,7 +123,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
   const blockAt = useCallback(
     (c: Cell): BlockAt => {
       const i = blockIndex(schematic!, c.x, c.y, c.z);
-      return { ...c, id: schematic!.blocks[i], meta: schematic!.data[i] };
+      return { ...c, id: schematic!.blocks[i], meta: schematic!.data[i], record: tileEntityAt(schematic!, i) };
     },
     [schematic],
   );

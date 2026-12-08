@@ -27,7 +27,7 @@ export interface PluginHost {
    */
   setOverlay(object: Object3D | null): void;
   /**
-   * A model of the game's entity (public/assets/models/<name>) to put into a layer: its origin is the bottom centre of
+   * A model of the game's entity (public/assets/media/graph/mob/<name>) to put into a layer: its origin is the bottom centre of
    * a cell. A fresh object every call.
    */
   model(name: string): Promise<Object3D>;

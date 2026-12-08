@@ -1,5 +1,5 @@
 // The blocks the editor can put: every item of the game's list whose block the viewer draws.
-import { BLOCKS } from '../blocks/pool';
+import { BLOCKS, blockName } from '../blocks/pool';
 import { itemList } from '../blocks/iteminfo';
 
 export interface PaletteEntry {
@@ -12,8 +12,9 @@ let cache: PaletteEntry[] | undefined;
 
 export function paletteEntries(): PaletteEntry[] {
   cache ??= itemList()
-    .filter(([id]) => id !== 0 && BLOCKS.has(id))
-    .map(([id, meta, name]) => ({ id, meta, name }))
+    .filter(([id, meta]) => id !== 0 && BLOCKS.has(id) && !(id === 159 && meta > 14))
+    // Barrels: the game's items 159:13…18 are not the metas of the placed blocks.
+    .map(([id, meta, name]) => ({ id, meta, name: id === 159 && meta >= 13 ? blockName(id, meta) : name }))
     .sort((a, b) => a.id - b.id || a.meta - b.meta);
   return cache;
 }

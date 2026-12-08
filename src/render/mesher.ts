@@ -21,6 +21,9 @@ import {
 } from './faces';
 import { GeoBuilder, type GeoArrays } from './geometry';
 import { drawTransportPipe, setOpaqueTest } from './transport';
+import type { NbtCompound } from '../schematic/nbt';
+import { teNumber, teString } from '../schematic/tile-entities';
+import { blockExtras, type Extra } from './extras/collect';
 import {
   drawCactus,
   drawCylinder,
@@ -44,6 +47,8 @@ import { HOOK_WALLS, drawRail, drawTripwire, drawTripwireHook } from './mechanis
 export interface Voxels {
   id(x: number, y: number, z: number): number;
   meta(x: number, y: number, z: number): number;
+  /** The tile entity record of a cell (TILE-ENTITIES.md); absent — there are none at all. */
+  te?(x: number, y: number, z: number): NbtCompound | undefined;
 }
 
 export interface ModelInstance {
@@ -56,6 +61,9 @@ export interface ModelInstance {
   /** Shift from the block centre in blocks (large chests). */
   dx?: number;
   dz?: number;
+  /** A turn in degrees instead of the one `rotation` gives, and a size factor (mobs made as models). */
+  angle?: number;
+  scale?: number;
 }
 
 export interface MeshOutput {
@@ -65,6 +73,8 @@ export interface MeshOutput {
   /** Blocks outside the pool: cubes textured from the stub atlas (slot = id). */
   unknown: GeoArrays;
   models: ModelInstance[];
+  /** What the tile entity records add (items, text, mobs…): built into geometry by extras/build.ts. */
+  extras: Extra[];
 }
 
 /** Region [x0,x1)×[y0,y1)×[z0,z1) to mesh. */
@@ -76,6 +86,8 @@ export interface Region {
   y1: number;
   z1: number;
 }
+
+const WITCH_LEVELS = ['empty', 'min', 'middle', 'full'].map((n) => `halloween/cauldron_${n}`);
 
 const A = 512;
 /** Glass-like blocks: faces between two blocks of the same id are not drawn. */
@@ -110,6 +122,7 @@ export function meshRegion(v: Voxels, r: Region): MeshOutput {
   const translucent = new GeoBuilder(0.25 / 512);
   const unknown = new GeoBuilder(0.25 / 512);
   const models: ModelInstance[] = [];
+  const extras: Extra[] = [];
   const ctx: Ctx = { v, solid, cutout, translucent };
 
   for (let y = r.y0; y < r.y1; y++)
@@ -123,6 +136,9 @@ export function meshRegion(v: Voxels, r: Region): MeshOutput {
           continue;
         }
         const meta = v.meta(x, y, z);
+        // A head is nothing but what its record says; without one it is still drawn.
+        const record = v.te?.(x, y, z) ?? (id === 187 ? {} : undefined);
+        if (record) extras.push(...blockExtras(x, y, z, id, meta, record));
         const g = d.pass === 'solid' ? solid : d.pass === 'cutout' ? cutout : translucent;
         switch (d.render) {
           case 'cube':
@@ -131,17 +147,18 @@ export function meshRegion(v: Voxels, r: Region): MeshOutput {
             break;
           case 'model': {
             if (d.place) {
-              const pl = d.place(v, x, y, z, meta);
-              if (pl)
-                models.push({
-                  model: pl.model,
-                  x,
-                  y,
-                  z,
-                  rotation: pl.rotation ?? (d.rotateModel ? meta : 0),
-                  dx: pl.dx,
-                  dz: pl.dz,
-                });
+              const placed = d.place(v, x, y, z, meta);
+              if (placed)
+                for (const pl of Array.isArray(placed) ? placed : [placed])
+                  models.push({
+                    model: pl.model,
+                    x,
+                    y,
+                    z,
+                    rotation: pl.rotation ?? (d.rotateModel ? meta : 0),
+                    dx: pl.dx,
+                    dz: pl.dz,
+                  });
               else if (d.boxes) drawBoxes(ctx, g, d, x, y, z, meta);
               break;
             }
@@ -257,9 +274,19 @@ export function meshRegion(v: Voxels, r: Region): MeshOutput {
             drawTransportPipe(g, v, x, y, z);
             break;
           case 'cauldron': {
-            const m = d.model?.(meta);
-            if (m) models.push({ model: m, x, y, z, rotation: 0 });
-            else drawCauldron(ctx, g, d, x, y, z, meta);
+            const te = v.te?.(x, y, z);
+            const level = Math.min(Math.max(teNumber(te, 'level') ?? 0, 0), 3);
+            if (d.model?.(meta)) {
+              // The witch cauldron: a model per level; joined to a brewing stand it is a part of the stand's model.
+              if (!teNumber(te, 'joined')) models.push({ model: WITCH_LEVELS[level], x, y, z, rotation: 0 });
+              break;
+            }
+            drawCauldron(ctx, g, d, x, y, z, meta);
+            // The client draws the water texture whatever the liquid is.
+            if (level > 0 && teString(te, 'liquid') !== undefined) {
+              g.color(1, 1, 1);
+              faceTop(g, x, y - 1 + (6 + level * 3) / 16, z, FULL, 205, 0);
+            }
             break;
           }
           case 'barrier': {
@@ -303,6 +330,7 @@ export function meshRegion(v: Voxels, r: Region): MeshOutput {
     translucent: translucent.build(),
     unknown: unknown.build(),
     models,
+    extras,
   };
 }
 

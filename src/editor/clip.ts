@@ -2,7 +2,10 @@
 // Everything here is pure: operations return a list of changes (`Change`), the history applies them.
 import { boxSize, clampBox, type Box } from '../schematic/box';
 import { blockIndex, type Schematic } from '../schematic/schematic';
-import { transformMeta } from './meta';
+import type { NbtCompound } from '../schematic/nbt';
+import { tileEntityAt } from '../schematic/tile-entities';
+import { setCell, type Change } from './change';
+import { transformBlock } from './orient';
 
 /** Blocks of a copied region, indexed like a schematic: (y * length + z) * width + x. */
 export interface Clip {
@@ -11,15 +14,8 @@ export interface Clip {
   length: number;
   blocks: Uint8Array;
   data: Uint8Array;
-}
-
-/** One cell changed: the block index and both states (to apply and to undo). */
-export interface Change {
-  i: number;
-  id: number;
-  meta: number;
-  oldId: number;
-  oldMeta: number;
+  /** Tile entity records by cell index. */
+  records?: Map<number, NbtCompound>;
 }
 
 const clipIndex = (c: Pick<Clip, 'width' | 'length'>, x: number, y: number, z: number) =>
@@ -43,31 +39,34 @@ export function copyBox(s: Schematic, box: Box): Clip | null {
         const to = clipIndex(clip, x, y, z);
         clip.blocks[to] = s.blocks[from];
         clip.data[to] = s.data[from];
+        const record = tileEntityAt(s, from);
+        if (record) (clip.records ??= new Map()).set(to, record);
       }
   return clip;
 }
 
-/** The change that sets a cell, or null when it already holds that block. */
-function setCell(s: Schematic, i: number, id: number, meta: number): Change | null {
-  const oldId = s.blocks[i];
-  const oldMeta = s.data[i];
-  return oldId === id && oldMeta === meta ? null : { i, id, meta, oldId, oldMeta };
-}
-
-export function placeChanges(s: Schematic, x: number, y: number, z: number, id: number, meta: number): Change[] {
+export function placeChanges(
+  s: Schematic,
+  x: number,
+  y: number,
+  z: number,
+  id: number,
+  meta: number,
+  record?: NbtCompound,
+): Change[] {
   if (x < 0 || y < 0 || z < 0 || x >= s.width || y >= s.height || z >= s.length) return [];
-  const c = setCell(s, blockIndex(s, x, y, z), id, meta);
+  const c = setCell(s, blockIndex(s, x, y, z), id, meta, record, true);
   return c ? [c] : [];
 }
 
-export function fillChanges(s: Schematic, box: Box, id: number, meta: number): Change[] {
+export function fillChanges(s: Schematic, box: Box, id: number, meta: number, record?: NbtCompound): Change[] {
   const b = clampBox(s, box);
   if (!b) return [];
   const out: Change[] = [];
   for (let y = b.y0; y <= b.y1; y++)
     for (let z = b.z0; z <= b.z1; z++)
       for (let x = b.x0; x <= b.x1; x++) {
-        const c = setCell(s, blockIndex(s, x, y, z), id, meta);
+        const c = setCell(s, blockIndex(s, x, y, z), id, meta, record, true);
         if (c) out.push(c);
       }
   return out;
@@ -88,7 +87,7 @@ export function pasteChanges(s: Schematic, clip: Clip, x0: number, y0: number, z
         if (px < 0 || py < 0 || pz < 0 || px >= s.width || py >= s.height || pz >= s.length) continue;
         const k = clipIndex(clip, x, y, z);
         if (skipAir && clip.blocks[k] === 0) continue;
-        const c = setCell(s, blockIndex(s, px, py, pz), clip.blocks[k], clip.data[k]);
+        const c = setCell(s, blockIndex(s, px, py, pz), clip.blocks[k], clip.data[k], clip.records?.get(k));
         if (c) out.push(c);
       }
   return out;
@@ -113,7 +112,9 @@ export function turnClip(clip: Clip, quarter: number): Clip {
           // (x, z) → (length − 1 − z, x)
           const to = clipIndex(next, cur.length - 1 - z, y, x);
           next.blocks[to] = cur.blocks[from];
-          next.data[to] = transformMeta(cur.blocks[from], cur.data[from], { turn: 1 });
+          const moved = transformBlock(cur.blocks[from], cur.data[from], cur.records?.get(from), { turn: 1 });
+          next.data[to] = moved.meta;
+          if (moved.record) (next.records ??= new Map()).set(to, moved.record);
         }
     cur = next;
   }
@@ -135,9 +136,41 @@ export function mirrorClip(clip: Clip, axis: 'x' | 'z'): Clip {
         const from = clipIndex(clip, x, y, z);
         const to = clipIndex(next, axis === 'x' ? clip.width - 1 - x : x, y, axis === 'z' ? clip.length - 1 - z : z);
         next.blocks[to] = clip.blocks[from];
-        next.data[to] = transformMeta(clip.blocks[from], clip.data[from], { mirror: axis });
+        const moved = transformBlock(clip.blocks[from], clip.data[from], clip.records?.get(from), { mirror: axis });
+        next.data[to] = moved.meta;
+        if (moved.record) (next.records ??= new Map()).set(to, moved.record);
       }
   return next;
+}
+
+/**
+ * Moves the content of a box (already cut to the schematic) by (dx, dy, dz) cells: the cells it leaves become air, the
+ * cells it comes to take its blocks with their records. With `skipAir` its air leaves what is there.
+ */
+export function moveChanges(s: Schematic, b: Box, dx: number, dy: number, dz: number, skipAir: boolean): Change[] {
+  const clip = copyBox(s, b);
+  if (!clip) return [];
+  const final = new Map<number, { id: number; meta: number; record?: NbtCompound }>();
+  for (let y = b.y0; y <= b.y1; y++)
+    for (let z = b.z0; z <= b.z1; z++)
+      for (let x = b.x0; x <= b.x1; x++) final.set(blockIndex(s, x, y, z), { id: 0, meta: 0 });
+  for (let y = 0; y < clip.height; y++)
+    for (let z = 0; z < clip.length; z++)
+      for (let x = 0; x < clip.width; x++) {
+        const px = b.x0 + dx + x;
+        const py = b.y0 + dy + y;
+        const pz = b.z0 + dz + z;
+        if (px < 0 || py < 0 || pz < 0 || px >= s.width || py >= s.height || pz >= s.length) continue;
+        const k = clipIndex(clip, x, y, z);
+        if (skipAir && clip.blocks[k] === 0) continue;
+        final.set(blockIndex(s, px, py, pz), { id: clip.blocks[k], meta: clip.data[k], record: clip.records?.get(k) });
+      }
+  const changes: Change[] = [];
+  for (const [i, v] of final) {
+    const c = setCell(s, i, v.id, v.meta, v.record);
+    if (c) changes.push(c);
+  }
+  return changes;
 }
 
 /**
@@ -153,7 +186,7 @@ export function transformRegionChanges(
   const clip = b && copyBox(s, b);
   if (!b || !clip) return null;
   const moved = transform(clip);
-  const final = new Map<number, { id: number; meta: number }>();
+  const final = new Map<number, { id: number; meta: number; record?: NbtCompound }>();
   for (let y = b.y0; y <= b.y1; y++)
     for (let z = b.z0; z <= b.z1; z++)
       for (let x = b.x0; x <= b.x1; x++) final.set(blockIndex(s, x, y, z), { id: 0, meta: 0 });
@@ -165,11 +198,15 @@ export function transformRegionChanges(
         const pz = b.z0 + z;
         if (px >= s.width || py >= s.height || pz >= s.length) continue;
         const k = clipIndex(moved, x, y, z);
-        final.set(blockIndex(s, px, py, pz), { id: moved.blocks[k], meta: moved.data[k] });
+        final.set(blockIndex(s, px, py, pz), {
+          id: moved.blocks[k],
+          meta: moved.data[k],
+          record: moved.records?.get(k),
+        });
       }
   const changes: Change[] = [];
   for (const [i, v] of final) {
-    const c = setCell(s, i, v.id, v.meta);
+    const c = setCell(s, i, v.id, v.meta, v.record);
     if (c) changes.push(c);
   }
   return {

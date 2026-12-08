@@ -4,7 +4,18 @@ import { all, sandstoneTex, def } from '../define';
 // ── Stairs of the client (the same class as the wooden stairs 53) ─────────────
 // The texture is the one of the block they are made of, at a fixed meta of it.
 const stairs = (id: number, key: string, name: string, texture: number, color: string, pass: Pass = 'solid') =>
-  def({ id, key, name, group: 'base', render: 'stairs', tex: all(texture), opaque: false, pass, color });
+  def({
+    id,
+    key,
+    name,
+    group: 'base',
+    render: 'stairs',
+    facing: 'stairs',
+    tex: all(texture),
+    opaque: false,
+    pass,
+    color,
+  });
 stairs(67, 'stairsStone', 'Булыжниковые ступеньки', 16, '#7a7a7a');
 stairs(108, 'stairsBrick', 'Краснокирпичные ступеньки', 7, '#9a4a3a');
 stairs(109, 'stairsStoneBrickSmooth', 'Каменнокирпичные ступеньки', 1008, '#7a7a7a');
@@ -36,6 +47,7 @@ const ramp = (id: number, key: string, name: string, model: (s: number) => numbe
     name,
     group: 'base',
     render: 'wedge',
+    facing: 'wedge',
     tex: rampTex(id, model),
     opaque: false,
     pass,

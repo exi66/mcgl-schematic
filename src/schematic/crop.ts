@@ -1,5 +1,7 @@
 import { boxSize, clampBox, type Box } from './box';
+import type { NbtCompound } from './nbt';
 import { blockIndex, type Schematic } from './schematic';
+import { bindTileEntities, liveTileEntities, movedRecord } from './tile-entities';
 
 /** The part of a schematic inside the box (cut to the schematic) as a schematic of its own; null when nothing is inside. */
 export function cropSchematic(s: Schematic, box: Box): Schematic | null {
@@ -16,5 +18,15 @@ export function cropSchematic(s: Schematic, box: Box): Schematic | null {
       data.set(s.data.subarray(from, from + w), to);
       to += w;
     }
-  return { width: w, height: h, length: l, blocks, data, tileEntities: [], warnings: s.warnings };
+  const tileEntities: NbtCompound[] = [];
+  for (const te of liveTileEntities(s)) {
+    const x = (te.x as number) - b.x0,
+      y = (te.y as number) - b.y0,
+      z = (te.z as number) - b.z0;
+    if (x < 0 || y < 0 || z < 0 || x >= w || y >= h || z >= l) continue;
+    tileEntities.push(movedRecord(te, x, y, z));
+  }
+  const part = { width: w, height: h, length: l, blocks, data, tileEntities, warnings: s.warnings };
+  bindTileEntities(part);
+  return part;
 }

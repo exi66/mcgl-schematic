@@ -3,6 +3,7 @@ import { furnaceTex, def } from '../define';
 // ── Factory ───────────────────────────────────────────────────────────────────
 def({
   id: 61,
+  facing: 'sidesSouth',
   key: 'stoneOvenIdle',
   name: 'Печь',
   group: 'factory',
@@ -12,6 +13,7 @@ def({
 });
 def({
   id: 62,
+  facing: 'sidesSouth',
   key: 'stoneOvenActive',
   name: 'Работающая печь',
   group: 'factory',
@@ -32,5 +34,6 @@ def({
   opaque: false,
   pass: 'cutout',
   model: (m) => (m === 1 ? 'halloween/cauldron_empty' : undefined),
+  models: ['empty', 'min', 'middle', 'full'].map((n) => `halloween/cauldron_${n}`),
   color: '#3a3a3a',
 });

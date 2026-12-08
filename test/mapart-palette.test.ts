@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { blockTier, paletteColors } from '../src/plugins/mapart/palette';
-import { DEFAULT_OFF, anyBlock, applyPreset, defaultBlock } from '../src/plugins/mapart/presets';
+import { blockTier, paletteColors } from '../src/plugins/mapart/core/color/palette';
+import { DEFAULT_OFF, anyBlock, applyPreset, defaultBlock } from '../src/plugins/mapart/core/color/presets';
 
 describe('mapart palette', () => {
   const colors = paletteColors();

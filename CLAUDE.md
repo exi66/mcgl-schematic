@@ -28,6 +28,8 @@ browser (Playwright): `?url=./examples/all-blocks.schematic`, the dev build expo
 - **Self-contained.** The game client and server may be read to learn mechanics, but the repo must not reference
   them (no absolute paths, no imports, no links in docs). Every resource used is copied in. Paths to the client
   and server sources are not stored here — ask the user.
+  One exception at runtime: the skins of player heads are asked from the game's forum (`src/render/extras/skins.ts`),
+  with the default skin of the race when there is none.
 - **Faithful to the game client.** Rendering is ported from the client's code (RenderBlocks, block classes,
   texture FX, XML models), not invented. When adding a block, find its class in the client: texture per side and
   meta, render type, bounds, connections. Write down where a behaviour came from in a comment.
@@ -36,8 +38,14 @@ browser (Playwright): `?url=./examples/all-blocks.schematic`, the dev build expo
   (`src/render/texfx.ts`, ported non-HD texture effects). `public/assets/terrain-hd.png` (2048×2048) is the built-in
   HD option of the texture pack menu (`BUILTIN_HD_PACK` in `src/lib/texturepacks.ts`). A custom terrain.png must be 512×512 or 2048×2048, nothing else. With an HD atlas the models that have
   `<name>_hd.png` use it (`src/render/model-textures.ts`, `HD_MODELS`; a test checks the list against the files).
-- **Names** shown to the user come from the game's item info (`src/blocks/iteminfo.json`, generated from the
-  client's `ahiteminf.ini`, format `id|meta|name|description`).
+- **Keep the client's own files and formats.** What the client has as a file is copied as it is and parsed here (item
+  info, font, voxel models, XML models); do not convert it into a JSON of our own. A made-up format is
+  only for what exists in the client as code (`public/assets/data/`, mapart's `colors.json`).
+- **Names** of blocks and items shown to the user come from the client's `public/assets/media/ahiteminf.ini` (lines
+  `id|meta|name|description`; the copy in an installed client may have `id:meta ` written before each name — take it
+  out when copying). It is read before the first render (`src/blocks/game-data.ts`); scripts and tests read it through
+  `scripts/game-data.ts`. Mob names are in `ru.json` (`record.mobs`, one for every mob of `data/mobs.json`): the client
+  names only some of them, so its language file is not kept here.
 - **shadcn components are generated, never hand-written or edited.** Add them with
   `pnpm dlx shadcn@latest add <name>` (preset `b1oVxvbE`, style `base-sera`, Base UI primitives) into
   `src/components/ui/`. Our own components live in `src/components/` and use them. If a shadcn component exists
@@ -60,42 +68,63 @@ browser (Playwright): `?url=./examples/all-blocks.schematic`, the dev build expo
 ## Layout
 
 ```
-src/schematic/   NBT reader/writer, .schematic parsing and writing (write.ts, gzip), box.ts (Box and its helpers), crop.ts (pure TS)
-src/editor/      the editor, no UI: clip.ts (regions: copy, paste, fill, turn, mirror → lists of `Change`), history.ts
-                 (undo/redo steps), meta.ts (metas of facing blocks when turned/mirrored), palette.ts (what can be put), tools.ts (per tool: cursor, hover, click), gestures.ts (box drag, grabbing the selection), keys.ts,
-                 controller.ts (`EditorController`: tool, block in hand, selection, clipboard, paste; subscribed to by React)
-src/blocks/      pool.ts — public face of the block table (id → render kind, textures, model, pass); defs/ — the definitions
-                 (one file per group of the client's code, loaded in order); define.ts (`def()`, helpers), types.ts;
-                 iteminfo — game names; doc-notes.json — notes for BLOCKS.md
-src/render/      mesher.ts (geometry per block kind), faces.ts (client face/UV code), model.ts (XML models),
-                 transport.ts (transport pipes, port of render type 130), special.ts (shapes transcribed from the client's quad
-                 code: fire, crops, vine, pane, cocoa…), plants.ts, stairs.ts, mechanisms.ts, texfx.ts (animated tiles),
-                 viewer.ts (three.js scene, cameras, slicing), pick.ts (voxel and ray picking, pure), visibility.ts (slice / hidden / highlight → visibility per cell), assets.ts (textures, atlas, materials), markers.ts (hover / selected / measure outlines, plugin layers), camera-rig.ts (cameras, orbit / plan / explore controls, link pose), asset-store.ts (atlas, materials, models, texture pack switch), paste-ghost.ts, explore.ts (first person), overlays.ts, mipmaps.ts (atlas mip levels, per tile)
+src/schematic/   the file and its cells, pure TS: NBT reader/writer, parsing and writing (write.ts, gzip), tile-entities.ts,
+                 sides.ts (side numbers and names), voxels.ts (`Voxels`: cells read by coordinates), box.ts, crop.ts
+src/blocks/      the block table, draws nothing (lint keeps it off render/): pool.ts — its public face (id → render kind,
+                 textures, model, pass); defs/ — the definitions (one file per group of the client's code, loaded in
+                 order); define.ts (`def()`, helpers), types.ts, shape.ts (boxes and other shapes definitions are made of),
+                 biome.ts (tints); iteminfo.ts — game names from the client's file (game-data.ts loads it);
+                 doc-notes.json — notes for BLOCKS.md
+src/editor/      the editor, no UI: change.ts (`Change`: one changed cell), clip.ts (regions: copy, paste, fill, turn,
+                 mirror, move → lists of changes), history.ts (undo/redo), meta.ts (what each `facing` of a definition does
+                 when turned or mirrored), orient.ts (turning one block; directions kept in tile entities), record.ts,
+                 palette.ts, tools.ts (per tool: cursor, hover, click), gestures.ts, keys.ts, controller.ts
+                 (`EditorController`: tool, block in hand, selection, clipboard, paste; subscribed to by React)
+src/render/      three.js and what feeds it: viewer.ts (scene, cameras, slicing), camera-rig.ts, asset-store.ts, assets.ts,
+                 markers.ts, overlays.ts, paste-ghost.ts, explore.ts, pick.ts (pure), visibility.ts (pure), translucent.ts,
+                 model.ts (XML models), texfx.ts (animated tiles), mipmaps.ts, atlas.ts
+                 mesh/ — block geometry, pure (no three.js): mesher.ts (a render kind → its drawing), draw.ts (what they
+                 share), faces.ts (client face/UV code), geometry.ts, fluid.ts, wires.ts, switches.ts (torch, lever,
+                 repeater, piston), lamp.ts, stairs.ts, plants.ts, wedge.ts, mechanisms.ts (rails, tripwire), transport.ts
+                 (pipes, port of render type 130), special.ts (shapes transcribed from the client's quad code)
+                 extras/ — what tile entity records add: collect.ts (per block, ported from the client's tile entity
+                 renderers), build.ts (geometry), layer.ts (three.js)
 src/components/ui/  generated by the shadcn CLI (Base UI, Tailwind v4) — do not edit
-src/components/  our React components: Toolbar (+ DisplayMenu), Viewport (+ use-viewport-pointer.ts: mouse, viewport-cards.tsx: the cards over
-                 the scene), SlicePanel, BlockList, dialogs, Tip (tooltip helper). The Viewport (three.js) is lazy: loaded when a
-                 schematic is shown; model icons load three.js through render/model-icons-lazy.ts
+src/components/  our React components only (hooks are in hooks/): Toolbar (+ DisplayMenu), Viewport (+ ViewportCards: the
+                 cards over the scene), EditorPanel, SlicePanel, BlockList, dialogs, Tip (tooltip helper). The Viewport
+                 (three.js) is lazy: loaded when a schematic is shown; model icons load three.js through
+                 render/model-icons-lazy.ts
 src/lib/         utils.ts cn(); app.ts APP_NAME; i18n.ts; storage.ts + standard-schema.ts (settings storage)
-src/hooks/       use-stored.ts (settings), use-dark-theme.ts (theme + link override), use-texture-packs.ts, use-fullscreen.ts, use-raf-throttle.ts
+src/hooks/       every hook of the app: use-document, use-view-state (camera pose, slice, hidden / highlighted blocks),
+                 use-display-settings, use-editor-bridge, use-plugin-host (plugin hosts, window, slots), use-hotkeys (viewer
+                 and editor keys), use-viewport-pointer (mouse over the scene), use-stored (settings), use-dark-theme,
+                 use-texture-packs, use-fullscreen, use-raf-throttle, use-can-edit
 src/messages/    ru.json — UI strings
-src/plugins/     plugin contract (api.ts), sdk/ (what plugins build on: SchematicBuilder, runTask, BlockCounts, BlockSearchList, Field/Segmented/NumberField, PathOverlay + TimeSlider, usePluginSettings / createSession, registerPluginMessages)
-                 and registry (registry.ts: registerPlugin(), usePlugins(); index.ts registers the built-in ones): block-card actions, a panel, a 3D layer,
-                 `slots` (own content in the block card, measure card, slice panel, block list), a `Window`
-                 (floating, opened from the plugins menu; works without a schematic and can open one with
-                 `host.openSchematic`). mapart/ — picture → map plugin: colors.json (the game's minimap colour table),
-                 minimap.ts (the map of a schematic), convert.ts (picture → palette), metrics.ts (colour distances), gimp.ts (GIMP's matching and
-                 ditherings, ported), dither.ts (other ditherings), build.ts (schematic)
+src/plugins/     api.ts (the contract: block-card actions, a panel, a 3D layer, `slots` — own content in the block card,
+                 measure card, slice panel, block list — and a floating `Window` that works without a schematic and can open
+                 one with `host.openSchematic`), registry.ts, index.ts (registers the built-in ones)
+                 sdk/ — all a plugin may use of the app: index.ts (SchematicBuilder, runTask, BlockCounts, BlockSearchList,
+                 BlockIcon, file pickers, Field/Segmented/NumberField, PathOverlay + TimeSlider, usePluginSettings /
+                 createSession, registerPluginMessages), blocks.ts (names, importable without React), ui/ (its components)
+                 Every plugin is laid out alike: index.tsx, messages.ru.json, README.md, ui/ (React), core/ (the rest).
+                 mapart/ — picture → map. core/color: colors.json (the game's minimap colour table), palette, presets,
+                 metrics; core/dither: gimp (GIMP's matching and ditherings, ported), dither; core: minimap (the map of a
+                 schematic), convert (picture → palette), build (schematic), picture, session
                  bak/ — BAK particle: rings in a terminal's card, a player in a source's card; the flight is computed by a
-                 separate hidden simulation service, shared by future simulations (explosion, water; `VITE_SIMULATED_API_URL`; do not put the simulation rules into this repo), off until
-                 the user agrees in its window to send the schematic. Service: `POST /v1/bak/simulate`, a branch per simulation (answer checked in api.ts),
-                 CORS for the published site and localhost:5173 only; the particle is the game's `particle` model at 1.1;
-                 example: public/examples/bak.schematic
-                 lhc/ — БАК import: a scheme of the LHCreator editor (mc.sinair.net) → a schematic (formats: comments in its
-                 scheme.ts and convert.ts)
-src/app/         loading, file picker, URL state (url.ts: every link parameter), material list export
-                 (Markdown / forum BBCode), document.ts (`DocumentStore`: the open schematic, source, unsaved, `guard`; no React) with its hook use-document.ts, use-editor-bridge.ts, use-view-state.ts (camera pose, slice, hidden / highlighted blocks), use-display-settings.ts, use-plugin-host.tsx (plugin hosts, window, slots), hotkeys.ts (viewer and editor keys), source.ts
+                 separate hidden simulation service, shared by future simulations (explosion, water;
+                 `VITE_SIMULATED_API_URL`; do not put the simulation rules into this repo), off until the user agrees in its
+                 window to send the schematic. Service: `POST /v1/bak/simulate`, a branch per simulation (answer checked in
+                 core/api.ts), CORS for the published site and localhost:5173 only; the particle is the game's `particle`
+                 model at 1.1; example: public/examples/bak.schematic
+                 lhc/ — БАК import: a scheme of the LHCreator editor (mc.sinair.net) → a schematic (formats: comments in
+                 core/scheme.ts and core/convert.ts)
+src/app/         what the app does without React: loading, file picker, URL state (url.ts: every link parameter),
+                 material list export (Markdown / forum BBCode), document.ts (`DocumentStore`: the open schematic, source,
+                 unsaved, `guard`), record-rows.ts (a tile entity record in words), source.ts, save.ts
 scripts/         test scene and icon generation (run with tsx)
-public/assets/   terrain.png, fx-icons.png (generated), models/<name>/<last part>.xml|png (client layout)
+public/assets/   terrain.png, fx-icons.png (generated); the client's files under the client's own paths:
+                 media/graph/{block,mob,item}/ (its bin/media/graph; a model is <name>/<last part>.xml|png) and
+                 mob/, gui/, fonts/ (from its jar); media/ahiteminf.ini, font.txt — as in the client; data/ — tables taken from the client's classes (items, mobs)
 ```
 
 ## Adding a block
@@ -104,10 +133,10 @@ After a change to the pool run `pnpm make:blocks-doc` (it remakes the table of t
 
 1. Find the block class in the client: texture slots per side/meta (`getBlockTextureFromSideAndMetadata`),
    render type, opacity, bounds; for models — the client's model table (id → model per meta).
-2. Add it to `src/blocks/pool.ts` (`def({...})`). New shapes go to `src/render/mesher.ts` as a render kind.
+2. Add it to `src/blocks/pool.ts` (`def({...})`). New shapes go to `src/render/mesh/mesher.ts` as a render kind.
    Every client render type already has a sample block (table "Типы отрисовки и образцы" in `BLOCKS.md`): copy its
-   `def` and change textures/bounds; `src/render/special.ts` keeps the client's quad code for shapes without a helper.
-3. Models: copy `<model>.xml` and `.png` into `public/assets/models/<name>/`; `MODEL_NAMES` picks them up.
+   `def` and change textures/bounds; `src/render/mesh/special.ts` keeps the client's quad code for shapes without a helper.
+3. Models: copy `<model>.xml` and `.png` into `public/assets/media/graph/block/<name>/`; `MODEL_NAMES` picks them up.
    If the model declares a `run` animation (`<animations>` in the xml), also copy `<model>_run.xml`: it plays in a loop
    (`animatePositions` in `src/render/model.ts`, driven by the viewer's animation loop and the "animation" display
    switch). Other animations (`open` of chests, cupboards, nodes) need a player and are not played on purpose.
@@ -120,8 +149,11 @@ After a change to the pool run `pnpm make:blocks-doc` (it remakes the table of t
 - Block metadata is a whole byte, not 4 bits (the game has metas above 15, e.g. barrels 159:16–18).
 - Never mirror the scene: plan view is a rotation, oriented as the map of the game and the Mapart preview (screen up
   = −Z, right = +X, down = +Z).
-- Blocks without tile entity data (schematics exported by the game have none) are drawn as the client draws
-  them without it; connections that the client stores there (transport pipes) are derived from neighbours.
+- The file format is `SCHEMATIC.md`: the whole `.schematic`, direction metas and tile entity records (keep it in step
+  with the code; it is written for people who do not read the code). `src/schematic/tile-entities.ts` ties a record to the block of its cell; the mesher reads it
+  through `Voxels.te`. Blocks without a record (schematics exported by the game have none) are drawn as the client
+  draws them without it; connections that the client stores there (transport pipes) are derived from neighbours.
+- Block 159 in the world: meta 13 is any wooden barrel, 14 the metal one (13…18 are item metas).
 - UI: shadcn `@exi/theme`.
 - Settings: `useStored(key, init, { schema, override })` → localStorage `mcgl-schematic:<key>`; always pass a zod
   schema. The theme is `useDarkTheme` → localStorage `theme` = `light | dark` (plain string, the starter's format,
@@ -157,8 +189,11 @@ pointer-coarse:hidden`: they need a keyboard and a held mouse) and scrolls sidew
   `EditHistory.commit` (one step per action, so Ctrl+Z undoes an action whole); `EditorController.onEdit` gets the box of
   the change, the viewport re-meshes just the chunks around it (`Viewer.refreshBox`), the block counts are taken again.
   The selection is the measuring box. The panel is a sidebar on the right (like the block list on the left). Not offered
-  on a phone (`useCanEdit`: narrow or touch screen). Only metas of blocks whose direction is known are turned or mirrored
-  (`src/editor/meta.ts`): add a block there when its meta encodes a direction. Tile entities are not edited.
+  on a phone (`useCanEdit`: narrow or touch screen). Only blocks whose direction is known are turned or mirrored
+  (a block says how it faces in its definition: `facing` when the meta does, `recordFacing` when the tile entity does;
+  `src/editor/meta.ts` has one entry per kind of `facing`). Tile entity records move and turn with
+  their blocks; their contents are not edited. The block card shows a record in words (`app/record-rows.ts`),
+  never the file's keys.
 - mapart: `colors.json` is a dump of the game's minimap colour table (colour and opacity per block id and meta); it
   is not generated by anything in the repo. After a new game release it must be taken again from the client
-  (ask the user how); `palette.ts` lists the blocks a map can be built of (full opaque cubes, no containers).
+  (ask the user how); `core/color/palette.ts` lists the blocks a map can be built of (full opaque cubes, no containers).

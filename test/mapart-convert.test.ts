@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSchematic } from '../src/plugins/mapart/build';
+import { buildSchematic } from '../src/plugins/mapart/core/build';
 import {
   DITHERS,
   EMPTY_CELL,
@@ -8,11 +8,11 @@ import {
   convert,
   previewPixels,
   type ConvertOptions,
-} from '../src/plugins/mapart/convert';
-import { bayer } from '../src/plugins/mapart/dither';
-import { ciede2000 } from '../src/plugins/mapart/metrics';
-import { renderMinimap } from '../src/plugins/mapart/minimap';
-import { paletteColors } from '../src/plugins/mapart/palette';
+} from '../src/plugins/mapart/core/convert';
+import { bayer } from '../src/plugins/mapart/core/dither/dither';
+import { ciede2000 } from '../src/plugins/mapart/core/color/metrics';
+import { renderMinimap } from '../src/plugins/mapart/core/minimap';
+import { paletteColors } from '../src/plugins/mapart/core/color/palette';
 import { parseSchematic } from '../src/schematic/schematic';
 import { schematicBytes } from '../src/schematic/write';
 

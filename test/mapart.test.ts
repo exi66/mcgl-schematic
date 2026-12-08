@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { blockColor, brightnessLevels } from '../src/plugins/mapart/colors';
-import { renderMinimap } from '../src/plugins/mapart/minimap';
+import { blockColor, brightnessLevels } from '../src/plugins/mapart/core/color/colors';
+import { renderMinimap } from '../src/plugins/mapart/core/minimap';
 import type { Schematic } from '../src/schematic/schematic';
 
 /** A schematic from layers: `layers[y]` is a list of rows (z), each a list of block ids (x). */

@@ -24,7 +24,8 @@ def({
   tex: (_s, m) => 688 + m,
   edge: 704,
   opaque: false,
-  pass: 'cutout',
+  // The same half-transparent glass as the block 95: a cut-out pass would drop its filling.
+  pass: 'translucent',
   color: '#cfe8ef',
 });
 

@@ -106,7 +106,7 @@ export function variants(d: BlockDef): number[] {
     case 172:
       return range(0, 3);
     case 159: // particle source, MEU container, crusher, transmitter, factory parts, draw table, concrete mixer, barrels
-      return range(0, 18);
+      return range(0, 14);
     case 61: // furnace: front by meta; 8+ — electric furnace
       return [0, 2, 3, 4, 5, 8, 10, 11, 12, 13];
     case 62:
@@ -282,7 +282,13 @@ export function buildTestScene(): Scene {
   defs.forEach((d, row) => {
     const z0 = place(row);
     variants(d).forEach((meta, i) => {
-      set(1 + 2 * (i % 12), 1 + 2 * Math.floor(i / 12), z0, d.id, meta);
+      const x = 1 + 2 * (i % 12);
+      const y = 1 + 2 * Math.floor(i / 12);
+      set(x, y, z0, d.id, meta);
+      // A drawing table of level 2 is a pair of blocks with one model.
+      if (d.id === 159 && meta === 11) set(x + 1, y, z0, d.id, meta);
+      // A door is two blocks: the upper half stands on the lower one.
+      if (d.id === 64 || d.id === 71 || d.id === 155) set(x, y + 1, z0, d.id, 8 | (meta & 3));
     });
   });
   const unknownZ = place(defs.length);

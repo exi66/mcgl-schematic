@@ -1,10 +1,12 @@
-import type { Voxels } from '../../render/mesher';
-import { all, def } from '../define';
+import type { Voxels } from '../../schematic/voxels';
+import { all, halfStep, def } from '../define';
+import { teNumber } from '../../schematic/tile-entities';
 
 // Rails: 66 plain (curves are metas 6–9, a lower texture), 27 powered (off — the texture above), 28 detector.
 // The shape is the meta (the low 3 bits for 27 and 28), the client does not look at the neighbours.
 def({
   id: 66,
+  facing: 'rail',
   key: 'rail',
   name: 'Рельсы',
   group: 'machines',
@@ -16,6 +18,7 @@ def({
 });
 def({
   id: 27,
+  facing: 'stateRail',
   key: 'goldenRail',
   name: 'Ускоряющие рельсы',
   group: 'machines',
@@ -27,6 +30,7 @@ def({
 });
 def({
   id: 28,
+  facing: 'stateRail',
   key: 'detectorRail',
   name: 'Детекторные рельсы',
   group: 'machines',
@@ -40,6 +44,7 @@ def({
 // 4 attached).
 def({
   id: 198,
+  facing: 'fromNorth',
   key: 'tripWireSource',
   name: 'Крюк растяжки',
   group: 'machines',
@@ -63,17 +68,19 @@ def({
 
 // Doors 64 (wood), 71 (iron), 155 (glass): the client draws a model from the lower half (meta & 8 — the upper half,
 // drawn with it). Closed: the model turned by (meta − 1) & 3; open (meta & 4): the mirrored model turned by meta & 3.
-// The wooden door has variants (door_wood2…7) kept in the tile entity; the plain one is drawn.
+// The door's design (`type` of its tile entity) picks the model.
 const DOOR_TURN = [2, 5, 0, 4];
-const doorPlace = (name: string) => (_v: Voxels, _x: number, _y: number, _z: number, meta: number) => {
+const doorPlace = (designs: readonly string[]) => (v: Voxels, x: number, y: number, z: number, meta: number) => {
   if (meta & 8) return null;
+  const name = designs[teNumber(v.te?.(x, y, z), 'type') ?? 0] ?? designs[0];
   const open = (meta & 4) !== 0;
   return { model: open ? `${name}@mirror` : name, rotation: DOOR_TURN[open ? meta & 3 : (meta - 1) & 3] };
 };
-for (const [id, key, name, model, texture, color] of [
-  [64, 'doorWood', 'Деревянная дверь', 'door_wood', 4, '#8a6a3a'],
-  [71, 'doorIron', 'Железная дверь', 'door_steel', 497, '#b9bfc7'],
-  [155, 'doorGlass', 'Стеклянная дверь', 'door_glass', 912, '#a8c8d8'],
+const WOOD_DOORS = ['door_wood', ...[2, 3, 4, 5, 6, 7].map((n) => `door_wood${n}`), 'doors/wood/hc12'];
+for (const [id, key, name, designs, texture, color] of [
+  [64, 'doorWood', 'Деревянная дверь', WOOD_DOORS, 4, '#8a6a3a'],
+  [71, 'doorIron', 'Железная дверь', ['door_steel', 'doors/iron/hc12'], 497, '#b9bfc7'],
+  [155, 'doorGlass', 'Стеклянная дверь', ['door_glass'], 912, '#a8c8d8'],
 ] as const) {
   def({
     id,
@@ -81,11 +88,12 @@ for (const [id, key, name, model, texture, color] of [
     name,
     group: 'machines',
     render: 'model',
+    facing: 'door',
     tex: all(texture),
     opaque: false,
-    model: () => model,
-    models: [model, `${model}@mirror`],
-    place: doorPlace(model),
+    model: () => designs[0],
+    models: designs.flatMap((m) => [m, `${m}@mirror`]),
+    place: doorPlace(designs),
     color,
   });
 }
@@ -94,6 +102,8 @@ for (const [id, key, name, model, texture, color] of [
 // block that has no partner on the −X/−Z side (chest) or below (cupboard)).
 def({
   id: 54,
+  facing: 'sidesSouth',
+  joins: 'sideways',
   key: 'chest',
   name: 'Сундук',
   group: 'base',
@@ -113,6 +123,8 @@ def({
 });
 def({
   id: 221,
+  facing: 'sidesSouth',
+  joins: 'upright',
   key: 'cupboard',
   name: 'Шкаф',
   group: 'base',
@@ -141,6 +153,7 @@ def({
 });
 def({
   id: 23,
+  facing: 'sixSides',
   key: 'dispenser',
   name: 'Раздатчик',
   group: 'machines',
@@ -153,6 +166,7 @@ def({
 // model for the Halloween state (kept in the tile entity), the plain one is drawn.
 def({
   id: 227,
+  facing: 'sidesSouth',
   key: 'safe',
   name: 'Сейф',
   group: 'base',
@@ -165,6 +179,7 @@ def({
 });
 def({
   id: 194,
+  facing: 'sidesSouth',
   key: 'alchemy',
   name: 'Варочная стойка',
   group: 'machines',
@@ -172,7 +187,13 @@ def({
   tex: all(4),
   opaque: false,
   model: () => 'alchemy',
+  models: ['alchemy', 'alchemy_hw'],
   rotateModel: true,
+  // Joined with a witch cauldron the stand is one wide model over both cells; the cauldron is to its side.
+  place: (v, x, y, z, m) =>
+    teNumber(v.te?.(x, y, z), 'withCauldron')
+      ? { model: 'alchemy_hw', ...halfStep(({ 2: 4, 3: 5, 4: 3, 5: 2 } as Record<number, number>)[m]) }
+      : { model: 'alchemy' },
   color: '#7a5a34',
 });
 
@@ -191,6 +212,8 @@ def({
 });
 def({
   id: 209,
+  // A node's direction is set by the player; the kinds 7, 8 and 10 look the same any way.
+  recordFacing: (m) => (m <= 6 ? { kind: 'TransportTube', side: 4, upDown: true, fromNeighbours: true } : undefined),
   key: 'transportNode',
   name: 'Транспортный узел',
   group: 'factory',

@@ -177,6 +177,12 @@ export function EditorPanel({ editor, onClose }: { editor: EditorController; onC
               {editor.brush.id}:{editor.brush.meta}
             </span>
           </div>
+          {editor.canTurnBrush() && (
+            <div className="grid grid-cols-2 gap-1">
+              {action(t('editor.turnBlockLeft'), '⇧Q', <RotateCcw />, () => editor.turnBrush(-1))}
+              {action(t('editor.turnBlockRight'), '⇧E', <RotateCw />, () => editor.turnBrush(1))}
+            </div>
+          )}
           <BlockSearchList active={(e) => editor.brush.id === e.id && editor.brush.meta === e.meta} onPick={pick} />
         </Section>
 

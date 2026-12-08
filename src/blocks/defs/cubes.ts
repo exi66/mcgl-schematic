@@ -1,4 +1,4 @@
-import { box } from '../../render/faces';
+import { box } from '../shape';
 import {
   all,
   BRICK_TINT,
@@ -117,8 +117,24 @@ const pumpkinTex = (lit: boolean) => (s: number, m: number) => {
   const face = (m === 2 && s === 2) || (m === 3 && s === 5) || (m === 0 && s === 3) || (m === 1 && s === 4);
   return face ? 119 + (lit ? 1 : 0) : 118;
 };
-def({ ...cubeBase, id: 86, key: 'pumpkin', name: 'Тыква', tex: pumpkinTex(false), color: '#d8841a' });
-def({ ...cubeBase, id: 91, key: 'litpumpkin', name: 'Светильник Джека', tex: pumpkinTex(true), color: '#e8a02a' });
+def({
+  ...cubeBase,
+  id: 86,
+  facing: 'fromSouth',
+  key: 'pumpkin',
+  name: 'Тыква',
+  tex: pumpkinTex(false),
+  color: '#d8841a',
+});
+def({
+  ...cubeBase,
+  id: 91,
+  facing: 'fromSouth',
+  key: 'litpumpkin',
+  name: 'Светильник Джека',
+  tex: pumpkinTex(true),
+  color: '#e8a02a',
+});
 plain(87, 'hellrock', 'Адский камень', 103, '#6a3a3a');
 plain(88, 'hellsand', 'Песок душ', 104, '#5a4a3a');
 // Cake 92: eaten slices (meta) cut the west side away.
@@ -192,8 +208,24 @@ const mushroomTex = (v: number) => (s: number, m: number) => {
   if ((m === 3 || m === 6 || m === 9) && s === 5) return cap;
   return 142;
 };
-def({ ...cubeBase, id: 117, key: 'mushroomBrown', name: 'Часть гриба', tex: mushroomTex(0), color: '#8a6a4a' });
-def({ ...cubeBase, id: 119, key: 'mushroomRed', name: 'Часть гриба', tex: mushroomTex(1), color: '#b04040' });
+def({
+  ...cubeBase,
+  id: 117,
+  facing: 'mushroom',
+  key: 'mushroomBrown',
+  name: 'Часть гриба',
+  tex: mushroomTex(0),
+  color: '#8a6a4a',
+});
+def({
+  ...cubeBase,
+  id: 119,
+  facing: 'mushroom',
+  key: 'mushroomRed',
+  name: 'Часть гриба',
+  tex: mushroomTex(1),
+  color: '#b04040',
+});
 def({
   ...cubeBase,
   id: 118,
@@ -311,6 +343,7 @@ def({
 // Statue pedestal 176: a thin plate; the material of its top comes from the meta in steps of four.
 def({
   id: 176,
+  facing: 'fromSouth',
   key: 'statue',
   name: 'Постамент статуи',
   group: 'base',
@@ -420,6 +453,7 @@ const CREEPER_TURNS = [
 def({
   ...cubeBase,
   id: 242,
+  facing: 'fromSouth',
   key: 'creeper',
   name: 'Голова крипера',
   tex: (s, m) => {

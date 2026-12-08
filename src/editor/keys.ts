@@ -39,9 +39,7 @@ export function editorKey(editor: EditorController, e: Key): boolean {
     }[e.code];
     if (d && editor.selection) done = editor.moveSelection(d[0] * step, d[1] * step, d[2] * step) || true;
   } else if (e.shiftKey && (e.code === 'KeyQ' || e.code === 'KeyE')) {
-    const q = e.code === 'KeyE' ? 1 : -1;
-    if (editor.paste) editor.turnPaste(q);
-    else editor.turnSelection(q);
+    editor.turn(e.code === 'KeyE' ? 1 : -1);
     done = true;
   } else if (
     !e.shiftKey &&

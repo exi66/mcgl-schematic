@@ -1,4 +1,4 @@
-import { box, type Bounds } from '../../render/faces';
+import { box, type Bounds } from '../shape';
 import { all, def, BLOCKS } from '../define';
 import { cubeBase } from './cubes';
 
@@ -23,6 +23,7 @@ const beamTex = (s: number, m: number) => {
 };
 def({
   id: 126,
+  facing: 'beam',
   key: 'VTube',
   name: 'Каменная балка прямая',
   group: 'base',
@@ -100,6 +101,7 @@ def({
 // its sign model (a board 24×12×2 px and, standing, a stick) at 2/3 of the size; the text is in the tile entity.
 def({
   id: 63,
+  facing: 'sign',
   key: 'signStanding',
   name: 'Блок таблички',
   group: 'base',
@@ -112,6 +114,7 @@ def({
 });
 def({
   id: 68,
+  facing: 'sides',
   key: 'signWall',
   name: 'Блок таблички',
   group: 'base',

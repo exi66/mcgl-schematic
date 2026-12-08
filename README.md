@@ -16,6 +16,12 @@
 
 Поддерживается формат MCEdit `.schematic`
 
+Формат файла — блоки, меты, записи `TileEntities` (повороты, длинные столы, варианты дверей, соединения труб и т. п.)
+— описан в [SCHEMATIC.md](SCHEMATIC.md); пример с записями —
+[`?url=./examples/tile-entities.schematic`](https://exi66.github.io/mcgl-schematic/?url=./examples/tile-entities.schematic).
+
+Если в схематике есть головы игроков, их скины загружаются с форума игры по id игрока; нет скина — стандартный.
+
 ## URL параметры
 
 | Параметр                     | Что задаёт                                                                    |

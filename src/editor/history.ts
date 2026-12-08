@@ -2,7 +2,10 @@
 // step. Steps are kept as typed arrays (9 bytes a cell) and the oldest are dropped when they take too much.
 import type { Schematic } from '../schematic/schematic';
 import type { Box } from '../schematic/box';
-import { changesBox, type Change } from './clip';
+import { changesBox } from './clip';
+import { type Change } from './change';
+import type { NbtCompound } from '../schematic/nbt';
+import { setTileEntity } from '../schematic/tile-entities';
 
 interface Step {
   index: Int32Array;
@@ -10,6 +13,8 @@ interface Step {
   meta: Uint8Array;
   oldId: Uint8Array;
   oldMeta: Uint8Array;
+  /** [after, before] of the cells (by position in the step) that have tile entity records. */
+  records?: Map<number, [NbtCompound | undefined, NbtCompound | undefined]>;
 }
 
 function toStep(changes: readonly Change[]): Step {
@@ -27,6 +32,7 @@ function toStep(changes: readonly Change[]): Step {
     s.meta[k] = c.meta;
     s.oldId[k] = c.oldId;
     s.oldMeta[k] = c.oldMeta;
+    if (c.record || c.oldRecord) (s.records ??= new Map()).set(k, [c.record, c.oldRecord]);
   });
   return s;
 }
@@ -34,11 +40,16 @@ function toStep(changes: readonly Change[]): Step {
 function stepChanges(step: Step, reverse: boolean): Change[] {
   const out: Change[] = [];
   for (let k = 0; k < step.index.length; k++) {
-    out.push(
-      reverse
-        ? { i: step.index[k], id: step.oldId[k], meta: step.oldMeta[k], oldId: step.id[k], oldMeta: step.meta[k] }
-        : { i: step.index[k], id: step.id[k], meta: step.meta[k], oldId: step.oldId[k], oldMeta: step.oldMeta[k] },
-    );
+    const change: Change = reverse
+      ? { i: step.index[k], id: step.oldId[k], meta: step.oldMeta[k], oldId: step.id[k], oldMeta: step.meta[k] }
+      : { i: step.index[k], id: step.id[k], meta: step.meta[k], oldId: step.oldId[k], oldMeta: step.oldMeta[k] };
+    const records = step.records?.get(k);
+    if (records) {
+      const [after, before] = records;
+      change.record = reverse ? before : after;
+      change.oldRecord = reverse ? after : before;
+    }
+    out.push(change);
   }
   return out;
 }
@@ -47,6 +58,7 @@ function write(s: Schematic, changes: readonly Change[]): void {
   for (const c of changes) {
     s.blocks[c.i] = c.id;
     s.data[c.i] = c.meta;
+    if (c.record || c.oldRecord) setTileEntity(s, c.i, c.record);
   }
 }
 

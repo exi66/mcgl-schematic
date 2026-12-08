@@ -1,7 +1,7 @@
 // Types of the block pool.
-import type { Bounds, UvRot } from '../render/faces';
-import type { Rgb } from '../render/biome';
-import type { Voxels } from '../render/mesher';
+import { type Bounds, type UvRot } from './shape';
+import type { Rgb } from './biome';
+import type { Voxels } from '../schematic/voxels';
 
 /** Sides as in the game: 0 bottom (−Y), 1 top (+Y), 2 −Z, 3 +Z, 4 −X, 5 +X. */
 export type Side = 0 | 1 | 2 | 3 | 4 | 5;
@@ -19,25 +19,25 @@ export type RenderKind =
   | 'lamp' // 138: light strip on the face given by meta
   | 'tube' // 172
   | 'fieldCube' // 229: translucent cube, no faces between neighbours
-  | 'model' // XML model from public/assets/models
+  | 'model' // XML model from public/assets/media/graph/block
   | 'cauldron' // 211: vanilla cauldron (meta 1 — witch cauldron model)
-  | 'transport' // 212 pipe, 209 node: frame + glass by connections (src/render/transport.ts)
-  | 'wedge' // 233: a diagonal half-block (src/render/wedge.ts)
+  | 'transport' // 212 pipe, 209 node: frame + glass by connections (src/render/mesh/transport.ts)
+  | 'wedge' // 233: a diagonal half-block (src/render/mesh/wedge.ts)
   | 'pane' // 102: a thin pane joined to its neighbours
   | 'cocoa' // 197
-  | 'ladder' // 116 (src/render/special.ts)
+  | 'ladder' // 116 (src/render/mesh/special.ts)
   | 'vine' // 106
   | 'crops' // 59
   | 'lily' // 204
   | 'stem' // 104
   | 'cactus' // 81
-  | 'sphere' // 149: sphere, cylinder, pyramid, cone (src/render/special.ts)
+  | 'sphere' // 149: sphere, cylinder, pyramid, cone (src/render/mesh/special.ts)
   | 'fire' // 51
   | 'boxes' // several boxes by the metadata and the neighbours: `boxes`
-  | 'cross' // 38, 140: a plant of two crossed planes (src/render/plants.ts)
-  | 'stairs' // 53: up to three boxes by the neighbouring stairs (src/render/stairs.ts)
+  | 'cross' // 38, 140: a plant of two crossed planes (src/render/mesh/plants.ts)
+  | 'stairs' // 53: up to three boxes by the neighbouring stairs (src/render/mesh/stairs.ts)
   | 'bounded' // a box that depends on the meta (plates, button, trapdoors, panels): `bounds`
-  | 'rail' // 27, 28, 66 (src/render/mechanisms.ts)
+  | 'rail' // 27, 28, 66 (src/render/mesh/mechanisms.ts)
   | 'tripwireHook' // 198
   | 'tripwire' // 199
   | 'barrier' // 135: portal-like plate, 4 px thick, along the row of barriers
@@ -77,18 +77,72 @@ export interface BlockDef {
   /** Every model the block can show (for loading), when `model` alone does not list them. */
   models?: readonly string[];
   /**
-   * Model picked by the neighbours (double chests): the model and a shift in blocks, or null when another block of
-   * the pair draws it. Replaces `model` when present.
+   * Model picked by the neighbours (double chests) or the tile entity: the model and a shift in blocks (several —
+   * a table under its cloth), or null when there is none to draw here (`boxes` are drawn then). Replaces `model` when
+   * present.
    */
-  place?: (v: Voxels, x: number, y: number, z: number, meta: number) => ModelPlace | null;
+  place?: (v: Voxels, x: number, y: number, z: number, meta: number) => ModelPlace | ModelPlace[] | null;
   /** Rotate the model by metadata like the client (2 → 180°, 4 → −90°, 5 → 90°). */
   rotateModel?: boolean;
   /** First slot of the edge texture of a `pane` (plus the meta). */
   edge?: number;
   /** The block a `stem` bends towards when grown (the pumpkin when absent). */
   fruit?: number;
+  /**
+   * Whether the block's model fills the cell above too, with no block of its own there: pointing, walking and the
+   * outline take that cell as part of this block.
+   */
+  tall?: (meta: number) => boolean;
+  /** How the meta says which way the block faces: the editor turns and mirrors it by this (editor/meta.ts). */
+  facing?: Facing;
+  /** The same for a block that keeps its direction in the tile entity. */
+  recordFacing?: (meta: number) => RecordFacing | undefined;
+  /** Two of these standing together are one thing (a double chest, a cupboard): turned by one, they turn together. */
+  joins?: 'sideways' | 'upright';
   /** Colour for the legend / unknown fallback. */
   color: string;
+}
+
+/**
+ * The ways a meta names a direction. `sides` — the side numbers 2…5; `sidesSouth` — the same, any other value drawn as
+ * south; `sixSides` — all six sides; `wall` — the wall a torch is on, `lever` and `button` with their floor and ceiling;
+ * `fromSouth` / `fromNorth` — quarter turns clockwise from there.
+ */
+export type Facing =
+  | 'sides'
+  | 'sidesSouth'
+  | 'sixSides'
+  | 'fromSouth'
+  | 'fromNorth'
+  | 'torch'
+  | 'lever'
+  | 'button'
+  | 'stairs'
+  | 'trapdoor'
+  | 'door'
+  | 'codeLock'
+  | 'lamp'
+  | 'log'
+  | 'beam'
+  | 'quartz'
+  | 'sign'
+  | 'vine'
+  | 'mushroom'
+  | 'rail'
+  | 'stateRail'
+  | 'wedge';
+
+export interface RecordFacing {
+  /** The `id` of the record. */
+  kind: string;
+  /** The side number drawn without a record. */
+  side?: number;
+  /** The record has a `yaw` in degrees instead of a `facing` (heads). */
+  yaw?: boolean;
+  /** It also faces up and down. */
+  upDown?: boolean;
+  /** Without a record the side follows from the neighbours (transport nodes). */
+  fromNeighbours?: boolean;
 }
 
 /** One box of a `boxes` block; `tex` replaces the block's textures for this box. */

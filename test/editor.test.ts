@@ -1,3 +1,4 @@
+import { type Bounds, gateBoxes } from '../src/blocks/shape';
 import { describe, expect, it } from 'vitest';
 import {
   copyBox,
@@ -14,7 +15,9 @@ import { EditorController } from '../src/editor/controller';
 import { editorKey } from '../src/editor/keys';
 import { boxGesture, grabGesture } from '../src/editor/gestures';
 import { EditHistory } from '../src/editor/history';
-import { transformMeta } from '../src/editor/meta';
+import { transformMeta, type Transform } from '../src/editor/meta';
+import { BLOCKS } from '../src/blocks/pool';
+import type { ModelPlace } from '../src/blocks/types';
 import { blankLike, blockIndex, type Schematic } from '../src/schematic/schematic';
 
 function schematic(width: number, height: number, length: number): Schematic {
@@ -153,9 +156,64 @@ describe('turn and mirror', () => {
       for (let m = 0; m < 16; m++) {
         let v = m;
         for (let k = 0; k < 4; k++) v = transformMeta(id, v, { turn: 1 });
-        expect(v, `${id}:${m}`).toBe(m);
+        // A chest with another meta is drawn facing south: turned it gets the meta that says so.
+        expect(v, `${id}:${m}`).toBe(id === 54 && ![2, 3, 4, 5].includes(m & 7) ? (m & ~7) | 3 : m);
       }
     }
+  });
+
+  it('turns gates and trapdoors as their shapes turn', () => {
+    // The boxes of a shape turned a quarter clockwise or mirrored, as a sorted list.
+    const moved = (boxes: Bounds[], t: Transform) =>
+      boxes
+        .map((b) => {
+          if ('turn' in t) return [1 - b.z1, b.y0, b.x0, 1 - b.z0, b.y1, b.x1];
+          return t.mirror === 'x'
+            ? [1 - b.x1, b.y0, b.z0, 1 - b.x0, b.y1, b.z1]
+            : [b.x0, b.y0, 1 - b.z1, b.x1, b.y1, 1 - b.z0];
+        })
+        .map(String)
+        .sort();
+    const shape = (boxes: Bounds[]) => boxes.map((b) => String([b.x0, b.y0, b.z0, b.x1, b.y1, b.z1])).sort();
+    const shapes: [number, (m: number) => Bounds[], number[]][] = [
+      [107, gateBoxes, [0, 1, 2, 3, 4, 5, 6, 7]],
+      [96, (m) => [BLOCKS.get(96)!.bounds!(m)], [0, 4, 5, 6, 7, 8, 12]],
+    ];
+    for (const [id, boxes, metas] of shapes)
+      for (const m of metas)
+        for (const t of [{ turn: 1 }, { mirror: 'x' }, { mirror: 'z' }] as Transform[])
+          expect(shape(boxes(transformMeta(id, m, t))), `${id}:${m} ${JSON.stringify(t)}`).toEqual(moved(boxes(m), t));
+  });
+
+  it('turns and mirrors doors, statues, market stalls and repeaters', () => {
+    // The side a door's leaf is turned to, by the rotation of its model (2 north, 0 south, 4 west, 5 east).
+    const leaf = (m: number) => {
+      const placed = BLOCKS.get(64)!.place!({ id: () => 0, meta: () => 0 }, 0, 0, 0, m) as ModelPlace;
+      return ({ 2: 'N', 0: 'S', 4: 'W', 5: 'E' } as Record<number, string>)[placed.rotation!];
+    };
+    const turned: Record<string, string> = { N: 'E', E: 'S', S: 'W', W: 'N' };
+    const mirrored: Record<string, string> = { N: 'N', S: 'S', E: 'W', W: 'E' };
+    for (let m = 0; m < 8; m++) {
+      expect(leaf(transformMeta(64, m, { turn: 1 })), `turn ${m}`).toBe(turned[leaf(m)]);
+      expect(leaf(transformMeta(64, m, { mirror: 'x' })), `mirror ${m}`).toBe(mirrored[leaf(m)]);
+      expect(transformMeta(64, m, { turn: 1 }) & 12).toBe(m & 12);
+    }
+    // The upper half turns with the lower one.
+    expect(transformMeta(71, 8 | 1, { turn: 1 })).toBe(8 | 2);
+    // A statue and a market stall look south at 0; the kind of the pedestal stays.
+    expect(transformMeta(176, 12, { turn: 1 })).toBe(13);
+    expect(transformMeta(176, 1, { mirror: 'x' })).toBe(3);
+    expect(transformMeta(167, 0, { turn: 2 })).toBe(2);
+    // A repeater's delay stays.
+    expect(transformMeta(93, 8 | 0, { turn: 1 })).toBe(8 | 1);
+    for (const id of [64, 71, 155, 93, 94, 96, 114, 107, 167, 176])
+      for (let m = 0; m < 16; m++) {
+        let v = m;
+        for (let k = 0; k < 4; k++) v = transformMeta(id, v, { turn: 1 });
+        expect(v, `${id}:${m}`).toBe(m);
+        for (const mirror of ['x', 'z'] as const)
+          expect(transformMeta(id, transformMeta(id, m, { mirror }), { mirror }), `${id}:${m} ${mirror}`).toBe(m);
+      }
   });
 
   it('swaps the axis of a log on an odd turn only', () => {

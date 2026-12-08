@@ -17,6 +17,6 @@ export const mapart: Plugin = {
   },
   icon: <MapIcon />,
   // The window loads when it is first opened: the plugin's code (and data) stays out of the first load of the app.
-  Window: lazy(() => import('./MapartWindow').then((m) => ({ default: m.MapartWindow }))),
+  Window: lazy(() => import('./ui/MapartWindow').then((m) => ({ default: m.MapartWindow }))),
   windowOptions: { width: 860 },
 };

@@ -1,6 +1,7 @@
 import i18next from 'i18next';
+import { modelPath } from './model-textures';
 import * as THREE from 'three';
-import type { GeoArrays } from './geometry';
+import type { GeoArrays } from './mesh/geometry';
 import { AtlasMips } from './mipmaps';
 import { parseAnimation, type AnimDef, type ModelDef } from './model';
 import { isHdAtlas } from './model-textures';
@@ -44,9 +45,8 @@ export async function loadRunAnimation(
   geometry: THREE.BufferGeometry,
 ): Promise<ModelAnimation | undefined> {
   if (!def.animations.includes('run')) return undefined;
-  const short = name.split('/').pop();
   try {
-    const r = await fetch(`${base}assets/models/${name}/${short}_run.xml`);
+    const r = await fetch(`${base}assets/${modelPath(name)}_run.xml`);
     if (!r.ok) return undefined;
     const anim = parseAnimation(await r.text());
     const pos = geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -137,7 +137,7 @@ export const modelBasic = (p: THREE.MeshBasicMaterialParameters) =>
  * neighbour tile of the atlas — far away a whole other block, seen as lines between blocks. "centroid" keeps the
  * coordinate inside the face.
  */
-function keepInTile<T extends THREE.Material>(material: T): T {
+export function keepInTile<T extends THREE.Material>(material: T): T {
   const centroid = (chunk: string) => chunk.replace('varying vec2 vMapUv;', 'centroid varying vec2 vMapUv;');
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace(

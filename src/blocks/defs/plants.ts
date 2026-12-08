@@ -1,4 +1,4 @@
-import { GRASS_TINT } from '../../render/biome';
+import { GRASS_TINT } from '../biome';
 import type { Side } from '../types';
 import { def } from '../define';
 

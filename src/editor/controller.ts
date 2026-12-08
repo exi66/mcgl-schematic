@@ -3,18 +3,22 @@
 // (useSyncExternalStore) to redraw. Every change of the schematic goes through the history as one step.
 import { boxOf, clampBox, wholeBox, type Box } from '../schematic/box';
 import { blockIndex, type Schematic } from '../schematic/schematic';
+import type { NbtCompound } from '../schematic/nbt';
+import { tileEntityAt } from '../schematic/tile-entities';
 import {
   copyBox,
   fillChanges,
   mirrorClip,
+  moveChanges,
   pasteChanges,
   placeChanges,
   transformRegionChanges,
   turnClip,
-  type Change,
   type Clip,
 } from './clip';
+import { setCell, type Change } from './change';
 import { EditHistory } from './history';
+import { nextOrientation, orientationRecord, turnBlockChanges } from './orient';
 
 /**
  * `move`: drag the selected region to move it (grab anywhere else and the mouse works as in the viewer: turn, move the
@@ -22,9 +26,13 @@ import { EditHistory } from './history';
  */
 export type Tool = 'move' | 'select' | 'place' | 'erase' | 'pipette';
 
+type Cell = { x: number; y: number; z: number };
+
 export interface Brush {
   id: number;
   meta: number;
+  /** For the blocks whose direction is in the tile entity: what says it. */
+  record?: NbtCompound;
 }
 
 export class EditorController {
@@ -36,6 +44,8 @@ export class EditorController {
   clipboard: Clip | null = null;
   /** The clip that follows the cursor (turned and mirrored as the user asks); null — not pasting. */
   paste: Clip | null = null;
+  /** The block whose card is open (the turn keys turn it); a new selection takes its place. */
+  focus: Cell | null = null;
   /** A paste leaves what is there where the clip has air. */
   skipAir = true;
   private onEdit: (box: Box) => void = () => {};
@@ -70,6 +80,7 @@ export class EditorController {
     this.schematic = s;
     this.history.clear();
     this.selection = null;
+    this.focus = null;
     this.paste = null;
     this.notify();
   }
@@ -105,7 +116,7 @@ export class EditorController {
 
   place(x: number, y: number, z: number): boolean {
     const s = this.schematic;
-    return !!s && this.commit(placeChanges(s, x, y, z, this.brush.id, this.brush.meta));
+    return !!s && this.commit(placeChanges(s, x, y, z, this.brush.id, this.brush.meta, this.brush.record));
   }
 
   erase(x: number, y: number, z: number): boolean {
@@ -118,7 +129,11 @@ export class EditorController {
     const s = this.schematic;
     if (!s || x < 0 || y < 0 || z < 0 || x >= s.width || y >= s.height || z >= s.length) return;
     const i = blockIndex(s, x, y, z);
-    if (s.blocks[i] !== 0) this.brush = { id: s.blocks[i], meta: s.data[i] };
+    if (s.blocks[i] !== 0) {
+      // The way it faces comes with it; what it holds does not.
+      const record = orientationRecord(s.blocks[i], s.data[i], tileEntityAt(s, i));
+      this.brush = { id: s.blocks[i], meta: s.data[i], record };
+    }
     this.tool = 'place';
     this.notify();
   }
@@ -129,8 +144,8 @@ export class EditorController {
     if (!s || src.blocks.length !== s.blocks.length) return false;
     const changes: Change[] = [];
     for (let i = 0; i < src.blocks.length; i++) {
-      if (src.blocks[i] === s.blocks[i] && src.data[i] === s.data[i]) continue;
-      changes.push({ i, id: src.blocks[i], meta: src.data[i], oldId: s.blocks[i], oldMeta: s.data[i] });
+      const c = setCell(s, i, src.blocks[i], src.data[i], undefined, true);
+      if (c) changes.push(c);
     }
     return this.commit(changes);
   }
@@ -140,6 +155,7 @@ export class EditorController {
   setSelection(box: Box | null): void {
     const s = this.schematic;
     this.selection = box && s ? clampBox(s, box) : null;
+    this.focus = null;
     this.notify();
   }
 
@@ -155,7 +171,11 @@ export class EditorController {
 
   fillSelection(): boolean {
     const s = this.schematic;
-    return !!s && !!this.selection && this.commit(fillChanges(s, this.selection, this.brush.id, this.brush.meta));
+    return (
+      !!s &&
+      !!this.selection &&
+      this.commit(fillChanges(s, this.selection, this.brush.id, this.brush.meta, this.brush.record))
+    );
   }
 
   clearSelection(): boolean {
@@ -185,8 +205,13 @@ export class EditorController {
     return true;
   }
 
-  /** `quarter` quarter turns clockwise seen from above. */
+  /**
+   * `quarter` quarter turns clockwise seen from above. A selection of one block turns that block as `turnBlock` does,
+   * through the ways it can face.
+   */
   turnSelection(quarter: number): boolean {
+    const b = this.selection;
+    if (b && b.x0 === b.x1 && b.y0 === b.y1 && b.z0 === b.z1) return this.turnBlock(b.x0, b.y0, b.z0, quarter);
     return this.transformSelection((c) => turnClip(c, quarter));
   }
 
@@ -201,31 +226,63 @@ export class EditorController {
   moveSelection(dx: number, dy: number, dz: number): boolean {
     const s = this.schematic;
     const b = s && this.selection ? clampBox(s, this.selection) : null;
-    const clip = s && b ? copyBox(s, b) : null;
-    if (!s || !b || !clip || (dx === 0 && dy === 0 && dz === 0)) return false;
-    const final = new Map<number, { id: number; meta: number }>();
-    for (let y = b.y0; y <= b.y1; y++)
-      for (let z = b.z0; z <= b.z1; z++)
-        for (let x = b.x0; x <= b.x1; x++) final.set(blockIndex(s, x, y, z), { id: 0, meta: 0 });
-    for (let y = 0; y < clip.height; y++)
-      for (let z = 0; z < clip.length; z++)
-        for (let x = 0; x < clip.width; x++) {
-          const px = b.x0 + dx + x;
-          const py = b.y0 + dy + y;
-          const pz = b.z0 + dz + z;
-          if (px < 0 || py < 0 || pz < 0 || px >= s.width || py >= s.height || pz >= s.length) continue;
-          const k = (y * clip.length + z) * clip.width + x;
-          if (this.skipAir && clip.blocks[k] === 0) continue;
-          final.set(blockIndex(s, px, py, pz), { id: clip.blocks[k], meta: clip.data[k] });
-        }
-    const changes: Change[] = [];
-    for (const [i, v] of final) {
-      if (s.blocks[i] !== v.id || s.data[i] !== v.meta)
-        changes.push({ i, id: v.id, meta: v.meta, oldId: s.blocks[i], oldMeta: s.data[i] });
-    }
+    if (!s || !b || (dx === 0 && dy === 0 && dz === 0)) return false;
+    const changes = moveChanges(s, b, dx, dy, dz, this.skipAir);
     this.selection = { x0: b.x0 + dx, y0: b.y0 + dy, z0: b.z0 + dz, x1: b.x1 + dx, y1: b.y1 + dy, z1: b.z1 + dz };
     if (!this.commit(changes)) this.notify();
     return true;
+  }
+
+  // ── Turning one block ───────────────────────────────────────────────────────
+
+  setFocus(cell: Cell | null): void {
+    if (cell === this.focus) return;
+    this.focus = cell;
+    this.notify();
+  }
+
+  canTurnBlock(x: number, y: number, z: number): boolean {
+    const s = this.schematic;
+    return !!s && turnBlockChanges(s, x, y, z, 1).length > 0;
+  }
+
+  /** The block at a cell takes its next way of facing (`step` 1 clockwise, −1 back). */
+  turnBlock(x: number, y: number, z: number, step: number): boolean {
+    const s = this.schematic;
+    return !!s && this.commit(turnBlockChanges(s, x, y, z, step));
+  }
+
+  canTurnBrush(): boolean {
+    return nextOrientation(this.brush, 1) !== null;
+  }
+
+  turnBrush(step: number): boolean {
+    const next = nextOrientation(this.brush, step);
+    if (!next) return false;
+    this.brush = { id: this.brush.id, ...next };
+    this.notify();
+    return true;
+  }
+
+  private ghost: { brush: Brush; clip: Clip } | null = null;
+
+  /** The block in hand as a clip of one cell (for the ghost under the cursor); the same object until it changes. */
+  brushClip(): Clip {
+    if (this.ghost?.brush !== this.brush) {
+      const { id, meta, record } = this.brush;
+      const clip: Clip = { width: 1, height: 1, length: 1, blocks: new Uint8Array([id]), data: new Uint8Array([meta]) };
+      if (record) clip.records = new Map([[0, record]]);
+      this.ghost = { brush: this.brush, clip };
+    }
+    return this.ghost.clip;
+  }
+
+  /** The turn keys: the paste, else the block in hand (its tool), else the block of the card, else the selection. */
+  turn(step: number): void {
+    if (this.paste) this.turnPaste(step);
+    else if (this.tool === 'place') this.turnBrush(step);
+    else if (this.focus) this.turnBlock(this.focus.x, this.focus.y, this.focus.z, step);
+    else this.turnSelection(step);
   }
 
   // ── Paste ───────────────────────────────────────────────────────────────────

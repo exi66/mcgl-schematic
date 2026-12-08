@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { floorCell, rayAtHeight, rayHitsBox } from '../src/render/pick';
+import { floorCell, rayAtHeight, rayHitsBox, upperPart } from '../src/render/pick';
+import { quadCentres, sortQuads, viewChanged } from '../src/render/translucent';
 import { computeVisibility } from '../src/render/visibility';
 
 describe('ray helpers', () => {
@@ -54,5 +55,43 @@ describe('visibility', () => {
   it('skips hidden kinds and ghosts what is not highlighted', () => {
     expect([...computeVisibility(s, view({}, ['2:0'])).vis]).toEqual([1, 0, 1, 0]);
     expect([...computeVisibility(s, view({}, [], '3:0')).vis]).toEqual([2, 2, 1, 0]);
+  });
+});
+
+describe('tall blocks', () => {
+  it('takes the air above the power transmitter as its upper part', () => {
+    // A column: the transmitter (159:3), air, air; next to it stone (id 1) with air above.
+    const s = { width: 2, length: 1, blocks: new Uint8Array([159, 1, 0, 0, 0, 0]), data: new Uint8Array(6) };
+    s.data[0] = 3;
+    expect([upperPart(s, 0, 1, 0), upperPart(s, 0, 2, 0), upperPart(s, 1, 1, 0), upperPart(s, 0, 0, 0)]).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+    // A block put in that cell is itself.
+    s.blocks[2] = 4;
+    expect(upperPart(s, 0, 1, 0)).toBe(false);
+  });
+});
+
+describe('translucent faces', () => {
+  it('are drawn from far to near', () => {
+    // Three unit quads facing Z at z = 1, 5 and 3.
+    const quad = (z: number) => [0, 0, z, 1, 0, z, 1, 1, z, 0, 1, z];
+    const centres = quadCentres(new Float32Array([...quad(1), ...quad(5), ...quad(3)]));
+    const indices = new Uint32Array(18);
+    sortQuads(centres, [0, 0, 10], [0, 0, -1], indices);
+    // Looking towards −Z from z = 10: z = 1 is the farthest.
+    expect([indices[0] / 4, indices[6] / 4, indices[12] / 4]).toEqual([0, 2, 1]);
+    sortQuads(centres, [0, 0, -10], [0, 0, 1], indices);
+    expect([indices[0] / 4, indices[6] / 4, indices[12] / 4]).toEqual([1, 2, 0]);
+    expect(Array.from(indices.slice(0, 6))).toEqual([4, 5, 6, 4, 6, 7]);
+  });
+
+  it('are sorted again only when the view changes noticeably', () => {
+    expect(viewChanged([0, 0, 0], [0, 0, 1], [0.2, 0, 0], [0, 0, 1])).toBe(false);
+    expect(viewChanged([1, 0, 0], [0, 0, 1], [0, 0, 0], [0, 0, 1])).toBe(true);
+    expect(viewChanged([0, 0, 0], [1, 0, 0], [0, 0, 0], [0, 0, 1])).toBe(true);
   });
 });

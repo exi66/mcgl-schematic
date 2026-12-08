@@ -5,11 +5,14 @@ import * as THREE from 'three';
 import { BLOCKS } from '../blocks/pool';
 import type { Clip } from '../editor/clip';
 import type { Box } from '../schematic/box';
-import { SIDE_DX, SIDE_DY, SIDE_DZ } from './sides';
+import { SIDE_DX, SIDE_DY, SIDE_DZ } from '../schematic/sides';
 import type { Schematic } from '../schematic/schematic';
 import { CameraRig } from './camera-rig';
-import type { GeoArrays } from './geometry';
-import { meshRegion, type ModelInstance, type Voxels } from './mesher';
+import type { GeoArrays } from './mesh/geometry';
+import { meshRegion, type ModelInstance } from './mesh/mesher';
+import type { Voxels } from '../schematic/voxels';
+import type { Extra } from './extras/collect';
+import { ExtrasLayer } from './extras/layer';
 import { modelRotationDeg } from './model';
 
 import { disposeObject, makeGrid, type Cell } from './overlays';
@@ -19,7 +22,8 @@ import { PasteGhost } from './paste-ghost';
 import { AssetStore } from './asset-store';
 import { toGeometry } from './assets';
 import { computeVisibility, voxelsOf, type Visibility } from './visibility';
-import { floorCell, pickVoxel, rayAtHeight, rayHitsBox, type PickHit } from './pick';
+import { depthOf, quadCentres, sortQuads, viewChanged, type Point } from './translucent';
+import { floorCell, pickVoxel, rayAtHeight, rayHitsBox, upperPart, type PickHit } from './pick';
 
 export type NavMode = 'orbit' | 'plan' | 'explore';
 export type Axis = 'x' | 'y' | 'z';
@@ -114,7 +118,7 @@ export class Viewer {
   private readonly pasteGhost = new PasteGhost(
     this.scene,
     () => this.assets.materials,
-    (list, target) => this.addModels(list, true, target),
+    (list, target, translucent) => this.addModels(list, translucent, target),
     () => this.requestRender(),
   );
   private readonly markers = new Markers(
@@ -149,7 +153,7 @@ export class Viewer {
       cameraChanged: () => this.onCameraChange?.(),
       exploreLockChanged: (l) => this.onExploreLock?.(l),
     });
-    this.scene.add(this.content);
+    this.scene.add(this.content, this.extras.group);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
     this.rig.setupControls();
@@ -239,9 +243,35 @@ export class Viewer {
     if (this.frame || this.disposed) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
+      this.sortTranslucent();
       this.renderer.render(this.scene, this.camera);
       this.countFrame();
     });
+  }
+
+  /** The view the translucent faces were last sorted for; meshes not sorted yet are sorted on the next frame. */
+  private sortedFor: { eye: Point; forward: Point } = { eye: [0, 0, 0], forward: [0, 0, 0] };
+
+  /** Draws the translucent faces from far to near (translucent.ts). */
+  private sortTranslucent(): void {
+    const camera = this.camera;
+    camera.updateMatrixWorld();
+    const eye = camera.position.toArray();
+    const forward = camera.getWorldDirection(new THREE.Vector3()).toArray();
+    const turned = viewChanged(eye, forward, this.sortedFor.eye, this.sortedFor.forward);
+    if (turned) this.sortedFor = { eye, forward };
+    for (const meshes of this.chunkMeshes.values())
+      for (const mesh of meshes) {
+        const data = mesh.userData as { centres?: Float32Array; middle?: Point; sorted?: boolean };
+        if (!data.centres || !data.middle || (data.sorted && !turned)) continue;
+        const index = (mesh as THREE.Mesh).geometry.index!;
+        sortQuads(data.centres, eye, forward, index.array as Uint32Array);
+        index.needsUpdate = true;
+        data.sorted = true;
+        // Farther chunks first, within the translucent order (3 … 4).
+        const depth = depthOf(data.middle, eye, forward);
+        mesh.renderOrder = 3.5 - Math.atan(depth / 100) / Math.PI;
+      }
   }
 
   private countFrame(): void {
@@ -316,7 +346,8 @@ export class Viewer {
     const vis = this.vis;
     if (!s || !vis) return false;
     if (x < 0 || y < 0 || z < 0 || x >= s.width || y >= s.height || z >= s.length) return false;
-    const i = (y * s.length + z) * s.width + x;
+    let i = (y * s.length + z) * s.width + x;
+    if (upperPart(s, x, y, z)) i -= s.width * s.length;
     if (vis[i] !== 1) return false;
     const d = BLOCKS.get(s.blocks[i]);
     return !d || !PASSABLE.has(d.render);
@@ -326,6 +357,8 @@ export class Viewer {
     this.assets.animatedModels.clear();
     this.chunkMeshes.clear();
     this.chunkModels.clear();
+    this.chunkExtras.clear();
+    this.extras.clear();
     this.modelMeshes = [];
     for (const obj of [...this.content.children]) {
       this.content.remove(obj);
@@ -337,6 +370,11 @@ export class Viewer {
   /** The meshes of each chunk (by "cx,cz") and the models standing in it, so that a chunk can be rebuilt alone. */
   private chunkMeshes = new Map<string, THREE.Object3D[]>();
   private chunkModels = new Map<string, { normal: ModelInstance[]; ghost: ModelInstance[] }>();
+  private chunkExtras = new Map<string, Extra[]>();
+  private readonly extras = new ExtrasLayer(
+    () => this.assets.materials?.cutout,
+    () => this.requestRender(),
+  );
   /** The instanced meshes of the models (all chunks together). */
   private modelMeshes: THREE.Object3D[] = [];
 
@@ -373,6 +411,7 @@ export class Viewer {
       mesh.matrixAutoUpdate = false;
       this.content.add(mesh);
       meshes.push(mesh);
+      return mesh;
     };
     const region = {
       x0: cx,
@@ -386,7 +425,12 @@ export class Viewer {
     add(a.solid, m.solid, 0);
     add(a.unknown, m.unknown, 0);
     add(a.cutout, m.cutout, 1);
-    add(a.translucent, m.translucent, 3);
+    const glass = add(a.translucent, m.translucent, 3);
+    if (glass)
+      glass.userData = {
+        centres: quadCentres(a.translucent.positions),
+        middle: [(region.x0 + region.x1) / 2, s.height / 2, (region.z0 + region.z1) / 2],
+      };
     const models = { normal: a.models, ghost: [] as ModelInstance[] };
     if (ghost) {
       const b = meshRegion(ghost, region);
@@ -396,6 +440,7 @@ export class Viewer {
     }
     this.chunkMeshes.set(key, meshes);
     this.chunkModels.set(key, models);
+    this.chunkExtras.set(key, a.extras);
   }
 
   /** The instanced meshes of all models, from the models of every chunk. */
@@ -411,6 +456,22 @@ export class Viewer {
     }
     this.addModels(normal, false);
     if (ghost.length > 0) this.addModels(ghost, true);
+    void this.showExtras();
+  }
+
+  /** Counts the calls of `showExtras`: a slower, older one must not add its mobs to a newer scene. */
+  private extrasSeq = 0;
+
+  /** What the tile entities add; their data loads on first use, and mobs made as models join the models. */
+  private async showExtras(): Promise<void> {
+    const seq = ++this.extrasSeq;
+    const all = [...this.chunkExtras.values()].flat();
+    const mobs = await this.extras.show(all);
+    if (!mobs) return;
+    await Promise.all(mobs.map((m) => this.assets.loadModel(m.model)));
+    if (this.disposed || seq !== this.extrasSeq) return;
+    this.addModels(mobs, false);
+    this.requestRender();
   }
 
   /**
@@ -458,7 +519,8 @@ export class Viewer {
       const mesh = new THREE.InstancedMesh(model.geometry, ghost ? model.ghost : model.material, arr.length);
       arr.forEach((inst, i) => {
         // glTranslate(x + 0.5, y, z + 0.5) then glRotatef(angle, 0, 1, 0).
-        rot.makeRotationY(THREE.MathUtils.degToRad(modelRotationDeg(inst.rotation)));
+        rot.makeRotationY(THREE.MathUtils.degToRad(inst.angle ?? modelRotationDeg(inst.rotation)));
+        if (inst.scale) rot.scale(new THREE.Vector3(inst.scale, inst.scale, inst.scale));
         mtx.makeTranslation(inst.x + 0.5 + (inst.dx ?? 0), inst.y, inst.z + 0.5 + (inst.dz ?? 0)).multiply(rot);
         mesh.setMatrixAt(i, mtx);
       });
@@ -476,8 +538,17 @@ export class Viewer {
 
   // ── Picking, hover, selection, measuring ───────────────────────────────────
 
-  /** Visible block under a canvas point (client coordinates); in explore mode — at the screen centre. */
+  /**
+   * Visible block under a canvas point (client coordinates); in explore mode — at the screen centre. The upper part of a
+   * tall block is that block.
+   */
   pick(clientX: number, clientY: number): PickHit | null {
+    const hit = this.pickRay(clientX, clientY);
+    return hit && upperPart(this.schematic!, hit.x, hit.y, hit.z) ? { ...hit, y: hit.y - 1 } : hit;
+  }
+
+  /** The first filled cell under a canvas point, upper parts of tall blocks included. */
+  private pickRay(clientX: number, clientY: number): PickHit | null {
     const s = this.schematic;
     const vis = this.vis;
     if (!s || !vis) return null;
@@ -501,7 +572,7 @@ export class Viewer {
       [o.x, o.y, o.z],
       [d.x, d.y, d.z],
       [s.width, s.height, s.length],
-      (x, y, z) => vis[(y * L + z) * W + x] === 1,
+      (x, y, z) => vis[(y * L + z) * W + x] === 1 || (upperPart(s, x, y, z) && vis[((y - 1) * L + z) * W + x] === 1),
       5000,
     );
   }
@@ -513,7 +584,8 @@ export class Viewer {
   pickPlace(clientX: number, clientY: number): Cell | null {
     const s = this.schematic;
     if (!s) return null;
-    const hit = this.pick(clientX, clientY);
+    // Next to the face that was pointed at, the upper part of a tall block included.
+    const hit = this.pickRay(clientX, clientY);
     if (hit) {
       if (hit.side < 0) return null;
       const c = { x: hit.x + SIDE_DX[hit.side], y: hit.y + SIDE_DY[hit.side], z: hit.z + SIDE_DZ[hit.side] };
@@ -567,11 +639,18 @@ export class Viewer {
   }
 
   setHover(pos: Cell | null): void {
-    this.markers.setHover(pos);
+    this.markers.setHover(pos, this.heightAt(pos));
   }
 
   setSelected(pos: Cell | null): void {
-    this.markers.setSelected(pos);
+    this.markers.setSelected(pos, this.heightAt(pos));
+  }
+
+  /** How many cells the block at a cell takes upwards. */
+  private heightAt(pos: Cell | null): number {
+    const s = this.schematic;
+    if (!s || !pos || pos.y + 1 >= s.height) return 1;
+    return upperPart(s, pos.x, pos.y + 1, pos.z) ? 2 : 1;
   }
 
   /** Box between two cells with its dimensions, or null to clear. */

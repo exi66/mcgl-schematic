@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PluginHost } from '../src/plugins/api';
-import { ApiError, simulate, type ErrorCode } from '../src/plugins/bak/api';
-import { consent, setEnabled } from '../src/plugins/bak/consent';
-import * as player from '../src/plugins/bak/player';
-import { terminalList, tileRings } from '../src/plugins/bak/rings';
-import { frameAt, lengthOf, toFrames } from '../src/plugins/bak/timeline';
+import { ApiError, simulate, type ErrorCode } from '../src/plugins/bak/core/api';
+import { consent, setEnabled } from '../src/plugins/bak/core/consent';
+import * as player from '../src/plugins/bak/core/player';
+import { terminalList, tileRings } from '../src/plugins/bak/core/rings';
+import { frameAt, lengthOf, toFrames } from '../src/plugins/bak/core/timeline';
 import { blankLike, blockIndex, parseSchematic, type Schematic } from '../src/schematic/schematic';
 
 function schematic(): Schematic {

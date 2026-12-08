@@ -127,8 +127,9 @@ describe('tile entities', () => {
       return [Math.max(...at(0)) - Math.min(...at(0)), Math.round(Math.min(...at(1)) * 10) / 10];
     };
     expect(size('Creeper')).toEqual([0.5, 0]);
-    expect(size('Pig')).toEqual([0.5, 0]);
-    expect(size('Chicken')).toEqual([0.25, 0]);
+    // Adults: a baby would be only as wide as its head, 8 px for the pig and 4 for the chicken.
+    expect(size('Pig')).toEqual([0.625, 0]);
+    expect(size('Chicken')).toEqual([0.5, 0]);
   });
 
   it('has every file the mob table names', () => {

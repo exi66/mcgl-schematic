@@ -30,11 +30,14 @@ export class Markers {
     return l;
   }
 
-  setHover(pos: Cell | null): void {
+  setHover(pos: Cell | null, height = 1): void {
     this.hoverCell = pos;
     this.hoverBox ??= this.outline(accentHoverColor(this.isDark()));
     this.syncHoverBox();
-    if (pos) this.hoverBox.position.set(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5);
+    if (pos) {
+      this.hoverBox.scale.y = height;
+      this.hoverBox.position.set(pos.x + 0.5, pos.y + height / 2, pos.z + 0.5);
+    }
     this.requestRender();
   }
 
@@ -46,12 +49,15 @@ export class Markers {
     this.hoverBox.visible = h !== null && !(s && h.x === s.x && h.y === s.y && h.z === s.z);
   }
 
-  setSelected(pos: Cell | null): void {
+  setSelected(pos: Cell | null, height = 1): void {
     this.selectedCell = pos;
     this.selectObj ??= this.outline(accentColor(this.isDark()), 1.05);
     this.selectObj.visible = pos !== null;
     this.syncHoverBox();
-    if (pos) this.selectObj.position.set(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5);
+    if (pos) {
+      this.selectObj.scale.y = height;
+      this.selectObj.position.set(pos.x + 0.5, pos.y + height / 2, pos.z + 0.5);
+    }
     this.requestRender();
   }
 

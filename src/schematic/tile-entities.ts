@@ -1,4 +1,4 @@
-// Tile entity records of a schematic (format: TILE-ENTITIES.md).
+// Tile entity records of a schematic (format: SCHEMATIC.md).
 //
 // A record belongs to the block that stood in its cell when it was read or put there: a record whose cell holds another
 // block or meta now is ignored. The editor moves records along with their blocks (setTileEntity); whatever else changes

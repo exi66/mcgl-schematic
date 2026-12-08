@@ -38,8 +38,14 @@ browser (Playwright): `?url=./examples/all-blocks.schematic`, the dev build expo
   (`src/render/texfx.ts`, ported non-HD texture effects). `public/assets/terrain-hd.png` (2048×2048) is the built-in
   HD option of the texture pack menu (`BUILTIN_HD_PACK` in `src/lib/texturepacks.ts`). A custom terrain.png must be 512×512 or 2048×2048, nothing else. With an HD atlas the models that have
   `<name>_hd.png` use it (`src/render/model-textures.ts`, `HD_MODELS`; a test checks the list against the files).
-- **Names** shown to the user come from the game's item info (`src/blocks/iteminfo.json`, generated from the
-  client's `ahiteminf.ini`, format `id|meta|name|description`).
+- **Keep the client's own files and formats.** What the client has as a file is copied as it is and parsed here (item
+  info, font, voxel models, XML models); do not convert it into a JSON of our own. A made-up format is
+  only for what exists in the client as code (`public/assets/data/`, mapart's `colors.json`).
+- **Names** of blocks and items shown to the user come from the client's `public/assets/media/ahiteminf.ini` (lines
+  `id|meta|name|description`; the copy in an installed client may have `id:meta ` written before each name — take it
+  out when copying). It is read before the first render (`src/blocks/game-data.ts`); scripts and tests read it through
+  `scripts/game-data.ts`. Mob names are in `ru.json` (`record.mobs`, one for every mob of `data/mobs.json`): the client
+  names only some of them, so its language file is not kept here.
 - **shadcn components are generated, never hand-written or edited.** Add them with
   `pnpm dlx shadcn@latest add <name>` (preset `b1oVxvbE`, style `base-sera`, Base UI primitives) into
   `src/components/ui/`. Our own components live in `src/components/` and use them. If a shadcn component exists
@@ -64,11 +70,11 @@ browser (Playwright): `?url=./examples/all-blocks.schematic`, the dev build expo
 ```
 src/schematic/   NBT reader/writer, .schematic parsing and writing (write.ts, gzip), box.ts (Box and its helpers), crop.ts (pure TS)
 src/editor/      the editor, no UI: clip.ts (regions: copy, paste, fill, turn, mirror → lists of `Change`), history.ts
-                 (undo/redo steps), meta.ts (metas of facing blocks when turned/mirrored), palette.ts (what can be put), tools.ts (per tool: cursor, hover, click), gestures.ts (box drag, grabbing the selection), keys.ts,
+                 (undo/redo steps), meta.ts (metas of facing blocks when turned/mirrored), orient.ts (turning one block; directions kept in tile entities), palette.ts (what can be put), tools.ts (per tool: cursor, hover, click), gestures.ts (box drag, grabbing the selection), keys.ts,
                  controller.ts (`EditorController`: tool, block in hand, selection, clipboard, paste; subscribed to by React)
 src/blocks/      pool.ts — public face of the block table (id → render kind, textures, model, pass); defs/ — the definitions
                  (one file per group of the client's code, loaded in order); define.ts (`def()`, helpers), types.ts;
-                 iteminfo — game names; doc-notes.json — notes for BLOCKS.md
+                 iteminfo — game names from the client's file; doc-notes.json — notes for BLOCKS.md
 src/render/      mesher.ts (geometry per block kind), extras/ (what tile entity records add: collect.ts — per block,
                  ported from the client's tile entity renderers; build.ts — geometry; layer.ts — three.js), faces.ts (client face/UV code), model.ts (XML models),
                  transport.ts (transport pipes, port of render type 130), special.ts (shapes transcribed from the client's quad
@@ -100,7 +106,7 @@ src/app/         loading, file picker, URL state (url.ts: every link parameter),
 scripts/         test scene and icon generation (run with tsx)
 public/assets/   terrain.png, fx-icons.png (generated); the client's files under the client's own paths:
                  media/graph/{block,mob,item}/ (its bin/media/graph; a model is <name>/<last part>.xml|png) and
-                 mob/, gui/, fonts/ (from its jar); data/ — tables taken from the client's classes (items, mobs, font)
+                 mob/, gui/, fonts/ (from its jar); media/ahiteminf.ini, font.txt — as in the client; data/ — tables taken from the client's classes (items, mobs)
 ```
 
 ## Adding a block
@@ -125,8 +131,8 @@ After a change to the pool run `pnpm make:blocks-doc` (it remakes the table of t
 - Block metadata is a whole byte, not 4 bits (the game has metas above 15, e.g. barrels 159:16–18).
 - Never mirror the scene: plan view is a rotation, oriented as the map of the game and the Mapart preview (screen up
   = −Z, right = +X, down = +Z).
-- Tile entity records: the format is `TILE-ENTITIES.md` (keep it in step with the code; it is written for people who
-  do not read the code). `src/schematic/tile-entities.ts` ties a record to the block of its cell; the mesher reads it
+- The file format is `SCHEMATIC.md`: the whole `.schematic`, direction metas and tile entity records (keep it in step
+  with the code; it is written for people who do not read the code). `src/schematic/tile-entities.ts` ties a record to the block of its cell; the mesher reads it
   through `Voxels.te`. Blocks without a record (schematics exported by the game have none) are drawn as the client
   draws them without it; connections that the client stores there (transport pipes) are derived from neighbours.
 - Block 159 in the world: meta 13 is any wooden barrel, 14 the metal one (13…18 are item metas).
@@ -165,8 +171,11 @@ pointer-coarse:hidden`: they need a keyboard and a held mouse) and scrolls sidew
   `EditHistory.commit` (one step per action, so Ctrl+Z undoes an action whole); `EditorController.onEdit` gets the box of
   the change, the viewport re-meshes just the chunks around it (`Viewer.refreshBox`), the block counts are taken again.
   The selection is the measuring box. The panel is a sidebar on the right (like the block list on the left). Not offered
-  on a phone (`useCanEdit`: narrow or touch screen). Only metas of blocks whose direction is known are turned or mirrored
-  (`src/editor/meta.ts`): add a block there when its meta encodes a direction. Tile entities are not edited.
+  on a phone (`useCanEdit`: narrow or touch screen). Only blocks whose direction is known are turned or mirrored
+  (add a block to `src/editor/meta.ts` when its meta encodes a direction, to `src/editor/orient.ts` when its tile entity
+  does or when one block alone has more ways to face than four quarter turns). Tile entity records move and turn with
+  their blocks; their contents are not edited. The block card shows a record in words (`components/record-rows.ts`),
+  never the file's keys.
 - mapart: `colors.json` is a dump of the game's minimap colour table (colour and opacity per block id and meta); it
   is not generated by anything in the repo. After a new game release it must be taken again from the client
   (ask the user how); `palette.ts` lists the blocks a map can be built of (full opaque cubes, no containers).

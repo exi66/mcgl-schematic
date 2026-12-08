@@ -6,6 +6,7 @@ import type { GeoArrays } from '../geometry';
 import type { ModelInstance } from '../mesher';
 import { buildExtras, type ExtraData } from './build';
 import type { Extra } from './collect';
+import { fontOf } from './font';
 import { clientSkin, headSeeThrough, headSources } from './skins';
 import { voxelArchive } from './voxels';
 
@@ -80,10 +81,23 @@ export class ExtrasLayer {
       if (!r.ok) throw new Error(`${file}: ${r.status}`);
       return new Uint8Array(await r.arrayBuffer());
     };
+    // The client's characters and the widths of their glyphs, measured on the font picture.
+    const loadFont = async () => {
+      const assets = `${import.meta.env.BASE_URL}assets/`;
+      const [text, picture] = await Promise.all([bytes('font.txt'), loadTexture(`${assets}fonts/default.png`)]);
+      const image = picture.image as HTMLImageElement;
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d', { willReadFrequently: true })!;
+      context.drawImage(image, 0, 0);
+      picture.dispose();
+      return fontOf(new TextDecoder().decode(text), context.getImageData(0, 0, image.width, image.height));
+    };
     this.data ??= Promise.all([
       json<ExtraData['items']>('data/items.json'),
       json<ExtraData['mobs']>('data/mobs.json'),
-      json<ExtraData['font']>('data/font.json'),
+      loadFont(),
       bytes('media/graph/itemdata/voxels.dat'),
     ]).then(([items, mobs, font, archive]) => ({ items, mobs, font, voxels: voxelArchive(archive) }));
     return this.data;

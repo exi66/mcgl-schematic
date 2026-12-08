@@ -53,7 +53,7 @@ def({
   color: '#a85a3a',
 });
 // Decor 189: the model by meta; the tile entity gives the facing, the pairing of tables and the cloth
-// (TILE-ENTITIES.md 4.14).
+// (SCHEMATIC.md 4.14).
 const DECOR = ['table/size-1', 'table/chair', 'table/coffee_table', 'cookies', 'halloween/head_potion'];
 function decorPlace(v: Voxels, x: number, y: number, z: number, meta: number): ModelPlace[] | null {
   const te = v.te?.(x, y, z);

@@ -1,11 +1,26 @@
 // Voxel ray picking (Amanatides–Woo DDA) over the schematic grid.
 
+import { BLOCKS } from '../blocks/pool';
+
 export interface PickHit {
   x: number;
   y: number;
   z: number;
   /** Side of the block the ray entered through (0 bottom … 5 +X), −1 if the ray started inside. */
   side: number;
+}
+
+/** Whether the cell is the upper part of the block under it: air that a two-block model fills. */
+export function upperPart(
+  s: { width: number; length: number; blocks: Uint8Array; data: Uint8Array },
+  x: number,
+  y: number,
+  z: number,
+): boolean {
+  const i = (y * s.length + z) * s.width + x;
+  if (y <= 0 || s.blocks[i] !== 0) return false;
+  const below = i - s.width * s.length;
+  return BLOCKS.get(s.blocks[below])?.tall?.(s.data[below]) ?? false;
 }
 
 export function pickVoxel(

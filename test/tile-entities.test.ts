@@ -9,6 +9,7 @@ import { EditHistory } from '../src/editor/history';
 import { transformRecord } from '../src/editor/record';
 import { buildExtras, type MobEntry } from '../src/render/extras/build';
 import { clientSkin, headSeeThrough, headSources } from '../src/render/extras/skins';
+import { fontOf } from '../src/render/extras/font';
 import { isVoxelItem, voxelArchive } from '../src/render/extras/voxels';
 import { modelPath } from '../src/render/model-textures';
 import { cropSchematic } from '../src/schematic/crop';
@@ -16,6 +17,7 @@ import { blockIndex, parseSchematic, type Schematic } from '../src/schematic/sch
 import { liveTileEntities, tileEntityAt } from '../src/schematic/tile-entities';
 import { schematicBytes } from '../src/schematic/write';
 import { buildTileEntityScene } from '../scripts/te-scene';
+import ru from '../src/messages/ru.json';
 
 const load = () =>
   parseSchematic(new Uint8Array(readFileSync(new URL('./fixtures/tile-entities.schematic', import.meta.url))));
@@ -76,7 +78,13 @@ describe('tile entities', () => {
   it('builds what the records add', async () => {
     const json = (f: string) => JSON.parse(readFileSync(`public/assets/data/${f}.json`, 'utf8'));
     const voxels = voxelArchive(new Uint8Array(readFileSync('public/assets/media/graph/itemdata/voxels.dat')));
-    const data = { items: json('items'), mobs: json('mobs'), font: json('font'), voxels };
+    // Any widths do here: the glyphs are not looked at.
+    const font = fontOf(readFileSync('public/assets/font.txt', 'utf8'), {
+      width: 128,
+      height: 128,
+      data: new Uint8ClampedArray(128 * 128 * 4).fill(255),
+    });
+    const data = { items: json('items'), mobs: json('mobs'), font, voxels };
     const { extras } = mesh(await load());
     const built = buildExtras(extras, data);
     const textures = [...built.layers.keys()];
@@ -96,9 +104,19 @@ describe('tile entities', () => {
     for (const uv of built.layers.get(skin)!.uvs) expect(Math.abs(uv * 64 - Math.round(uv * 64))).toBeGreaterThan(0.1);
   });
 
-  it('keeps the font table in the order of the glyphs', () => {
-    const { chars } = JSON.parse(readFileSync('public/assets/data/font.json', 'utf8')) as { chars: string };
+  it("reads the client's font: the characters in the order of the glyphs, widths from the picture", () => {
+    // A picture where only the glyph of "A" has pixels, in its columns 0 … 4.
+    const data = new Uint8ClampedArray(128 * 128 * 4);
+    for (let x = 0; x < 5; x++) data[((4 * 8 + 2) * 128 + 8 + x) * 4 + 3] = 255;
+    const text = readFileSync('public/assets/font.txt', 'utf8');
+    const { chars, widths } = fontOf(text, { width: 128, height: 128, data });
     expect([chars.length, chars.indexOf(' '), chars.indexOf('A'), chars.indexOf('А')]).toEqual([256, 32, 65, 128]);
+    expect([widths[65], widths[66], widths[32]]).toEqual([5, 0, 3]);
+  });
+
+  it('has a name for every mob', () => {
+    const mobs = JSON.parse(readFileSync('public/assets/data/mobs.json', 'utf8')) as Record<string, MobEntry>;
+    expect(Object.keys(ru.record.mobs).sort()).toEqual(Object.keys(mobs).sort());
   });
 
   it('takes the mobs from their main models', () => {

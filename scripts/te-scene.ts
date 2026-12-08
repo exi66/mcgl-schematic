@@ -1,4 +1,4 @@
-// A scene of blocks with tile entity records (TILE-ENTITIES.md): the example of the format.
+// A scene of blocks with tile entity records (SCHEMATIC.md): the example of the format.
 // Written to test/fixtures/tile-entities.schematic and public/examples/ by make-test-schematic.ts.
 
 import { nbt, type Tagged } from '../src/schematic/nbt-write';

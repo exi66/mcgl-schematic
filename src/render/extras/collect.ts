@@ -1,4 +1,4 @@
-// What a block shows beyond its own shape, taken from its tile entity record (TILE-ENTITIES.md): items, text, mobs,
+// What a block shows beyond its own shape, taken from its tile entity record (SCHEMATIC.md): items, text, mobs,
 // heads and the small quads of liquids and cushions. Ported from the client's tile entity renderers. Pure: the mesher
 // calls it, build.ts turns the result into geometry once the data it needs is loaded.
 

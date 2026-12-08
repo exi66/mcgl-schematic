@@ -2,7 +2,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { format, resolveConfig } from 'prettier';
 import notes from '../src/blocks/doc-notes.json';
-import info from '../src/blocks/iteminfo.json';
+import './game-data';
+import { itemList } from '../src/blocks/iteminfo';
 import { BLOCKS } from '../src/blocks/pool';
 
 // BLOCKS.md: the table of the game's blocks and their status in the viewer. What the pool and the item list know
@@ -21,8 +22,9 @@ const HEADER = ['ID', 'Название', 'Вариантов', 'Тип', 'Ст�
 
 function gameBlocks(): { id: number; name: string; variants: number }[] {
   const byId = new Map<number, { name: string; variants: number }>();
-  for (const [key, [name]] of Object.entries(info as unknown as Record<string, [string, string]>)) {
-    const [id, meta] = key.split(':').map(Number);
+  // The table is of the blocks: the items have ids from 256.
+  for (const [id, meta, name] of itemList()) {
+    if (id > 255) continue;
     const e = byId.get(id) ?? { name: '', variants: 0 };
     e.variants++;
     if (meta === 0) e.name = name.replace(/\s+/g, ' ');

@@ -39,14 +39,12 @@ export function useViewportPointer(deps: PointerDeps) {
     const v = viewerRef.current;
     if (!v || !schematic || drag.current) return;
     if (ed && (ed.paste || TOOLS[ed.tool].hover === 'place')) {
-      // The cell a block (or the paste) would go to.
+      // The cell a block (or the paste) would go to, with a ghost of what would be put there.
       const cell = v.pickPlace(clientX, clientY);
       deps.setHover(null);
-      if (ed.paste) {
-        pasteCellRef.current = cell;
-        v.setPasteGhost(ed.paste, cell ?? undefined);
-        v.setHover(null);
-      } else v.setHover(cell);
+      pasteCellRef.current = cell;
+      v.setPasteGhost(ed.paste ?? ed.brushClip(), cell ?? undefined);
+      v.setHover(null);
       return;
     }
     const hit = v.pick(clientX, clientY);
@@ -125,7 +123,11 @@ export function useViewportPointer(deps: PointerDeps) {
       if (ed.paste) {
         const cell = pasteCellRef.current ?? v.pickPlace(e.clientX, e.clientY);
         if (cell) ed.commitPaste(cell.x, cell.y, cell.z);
-      } else tool?.click?.(ed, v, e.clientX, e.clientY);
+      } else {
+        tool?.click?.(ed, v, e.clientX, e.clientY);
+        // The ghost comes back with the next move: now it would cover what was just put.
+        pasteCellRef.current = null;
+      }
       deps.setHover(null);
       return;
     }
@@ -139,7 +141,9 @@ export function useViewportPointer(deps: PointerDeps) {
   const onLeave = useCallback(() => {
     deps.setHover(null);
     viewerRef.current?.setHover(null);
-  }, [deps, viewerRef]);
+    pasteCellRef.current = null;
+    if (ed) viewerRef.current?.setPasteGhost(ed.paste ?? ed.brushClip());
+  }, [deps, ed, pasteCellRef, viewerRef]);
 
   return { onPointerDown, onPointerMove, onPointerUp, onLeave };
 }

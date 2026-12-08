@@ -47,7 +47,7 @@ import { HOOK_WALLS, drawRail, drawTripwire, drawTripwireHook } from './mechanis
 export interface Voxels {
   id(x: number, y: number, z: number): number;
   meta(x: number, y: number, z: number): number;
-  /** The tile entity record of a cell (TILE-ENTITIES.md); absent — there are none at all. */
+  /** The tile entity record of a cell (SCHEMATIC.md); absent — there are none at all. */
   te?(x: number, y: number, z: number): NbtCompound | undefined;
 }
 

@@ -88,6 +88,11 @@ export interface BlockDef {
   edge?: number;
   /** The block a `stem` bends towards when grown (the pumpkin when absent). */
   fruit?: number;
+  /**
+   * Whether the block's model fills the cell above too, with no block of its own there: pointing, walking and the
+   * outline take that cell as part of this block.
+   */
+  tall?: (meta: number) => boolean;
   /** Colour for the legend / unknown fallback. */
   color: string;
 }

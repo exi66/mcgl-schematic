@@ -8,7 +8,7 @@ export interface Schematic {
   height: number; // Y
   length: number; // Z
   blocks: Uint8Array; // id 0..255
-  data: Uint8Array; // metadata 0..15
+  data: Uint8Array; // metadata, a whole byte (SCHEMATIC.md)
   tileEntities: NbtCompound[];
   warnings: string[];
 }

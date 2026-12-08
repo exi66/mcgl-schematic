@@ -1,5 +1,5 @@
 // Transport pipe (212) and node (209), ported from the game client's renderer (RenderBlocks, render type 130).
-// The client keeps the pipe's connections, direction and colours in its tile entity (TILE-ENTITIES.md 4.17); a
+// The client keeps the pipe's connections, direction and colours in its tile entity (SCHEMATIC.md 4.17); a
 // schematic without the record has them derived from neighbours with the client's own rule (see pipeConnections).
 // The geometry code below is a line-by-line port
 // of the client method; `R` stands in for its RenderBlocks state (current bounds, UV rotation, texture).

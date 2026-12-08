@@ -44,7 +44,7 @@ def({
   tex: topBottom(313, 314, 314),
   color: '#4a6a7a',
 });
-// Devices 159 (TILE-ENTITIES.md 4.15). The meta is the type; the client still turns a model by it like any other
+// Devices 159 (SCHEMATIC.md 4.15). The meta is the type; the client still turns a model by it like any other
 // (2, 4, 5), unless the tile entity gives a facing.
 function devicePlace(v: Voxels, x: number, y: number, z: number, meta: number): ModelPlace | null {
   const te = v.te?.(x, y, z);
@@ -87,6 +87,8 @@ def({
   model: (m) => (m === 10 ? undefined : PARTICLESPRAY_MODELS[m]),
   models: [...new Set(Object.values(PARTICLESPRAY_MODELS)), 'barrel/barrel2_squad'],
   place: devicePlace,
+  // The power transmitter is two blocks high.
+  tall: (m) => m === 3,
   // The cells that are cubes: the particle source and the single drawing table.
   boxes: (_v, _x, _y, _z, m) => (m === 0 || m === 10 ? [FULL] : []),
   metaName: (m) => (m === 13 ? 'Деревянная бочка' : m === 14 ? 'Металлическая бочка' : undefined),

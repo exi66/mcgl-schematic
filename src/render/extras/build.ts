@@ -5,6 +5,7 @@ import { FULL } from '../faces';
 import { GeoBuilder, type GeoArrays } from '../geometry';
 import type { ModelInstance } from '../mesher';
 import { boxQuads, slotUv, type Corner, type Extra } from './collect';
+import type { Font } from './font';
 import { Matrix } from './matrix';
 import { isVoxelItem, VOXEL_SIDE, type VoxelModel } from './voxels';
 
@@ -24,7 +25,7 @@ export interface MobEntry {
 export interface ExtraData {
   items: ItemTable;
   mobs: Record<string, MobEntry>;
-  font: { chars: string; widths: number[] };
+  font: Font;
   voxels: (id: number, damage: number) => VoxelModel | undefined;
 }
 

@@ -28,6 +28,7 @@ import {
   type CardAction,
 } from './viewport-cards';
 import type { Object3D } from 'three';
+import { RotateCcw, RotateCw } from 'lucide-react';
 import { tileEntityAt } from '../schematic/tile-entities';
 import type { MeasureBox } from '../plugins';
 
@@ -211,6 +212,28 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
     }
   }, [schematic, view, onError]);
 
+  // The card reads its block anew on every render: an edit changes it, an erased block has none.
+  const card =
+    schematic &&
+    selected &&
+    selected.x < schematic.width &&
+    selected.y < schematic.height &&
+    selected.z < schematic.length
+      ? blockAt(selected)
+      : null;
+  const shownCard = card && card.id !== 0 ? card : null;
+  // The turn keys turn the block of the card.
+  useEffect(() => {
+    editor?.setFocus(selected);
+  }, [editor, selected]);
+
+  // The ghost under the cursor: the paste, or the block in hand, shown as it will be put.
+  useEffect(() => {
+    if (!viewer || !editor) return;
+    const clip = editor.paste ?? (editor.tool === 'place' && navMode !== 'explore' ? editor.brushClip() : null);
+    viewer.setPasteGhost(clip, pasteCell.current ?? undefined);
+  }, [viewer, editor, editVersion, navMode]);
+
   // The editor's selection is the measuring box.
   const selection = editor?.selection ?? null;
   useEffect(() => {
@@ -233,13 +256,6 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
       viewerRef.current?.setHover(null);
     }
   }, [editor]);
-  const pasteClip = editor?.paste ?? null;
-  useEffect(() => {
-    if (!pasteClip) {
-      pasteCell.current = null;
-      viewer?.setPasteGhost(null);
-    }
-  }, [pasteClip, viewer]);
   const editTool = editor?.tool;
   useEffect(() => {
     viewer?.setHover(null);
@@ -281,6 +297,21 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
       : editor
         ? null
         : measure;
+  /** In the editor the card of a block that faces somewhere turns it. */
+  const turnActions = (b: BlockAt): CardAction[] =>
+    ed?.canTurnBlock(b.x, b.y, b.z)
+      ? (
+          [
+            ['cardTurnLeft', -1, <RotateCcw key="l" />],
+            ['cardTurnRight', 1, <RotateCw key="r" />],
+          ] as const
+        ).map(([key, step, icon]) => ({
+          key,
+          label: t(`editor.${key}`),
+          icon,
+          run: () => ed.turnBlock(b.x, b.y, b.z, step),
+        }))
+      : [];
   const v = viewer;
   const explore = navMode === 'explore';
   const lookAt = hoverTips && explore && locked && schematic ? v?.pick(0, 0) : null;
@@ -324,12 +355,12 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
           }
         />
       )}
-      {schematic && selected && (
+      {shownCard && (
         <div className="absolute top-3 right-3 z-10 w-72 max-sm:top-auto max-sm:bottom-16 max-sm:left-3 max-sm:w-auto">
           <InfoCard
-            block={selected}
-            actions={blockActions?.(selected) ?? []}
-            extra={infoSlots?.(selected) ?? []}
+            block={shownCard}
+            actions={[...turnActions(shownCard), ...(blockActions?.(shownCard) ?? [])]}
+            extra={infoSlots?.(shownCard) ?? []}
             onClose={() => {
               setSelected(null);
               v?.setSelected(null);

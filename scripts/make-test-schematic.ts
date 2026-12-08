@@ -1,6 +1,7 @@
 // pnpm make:test-schematic — regenerates the test schematics: all pool blocks, and blocks with tile entity records.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+import './game-data';
 import { nbt, writeNbt } from '../src/schematic/nbt-write';
 import { TAG } from '../src/schematic/nbt';
 import { buildTestScene } from './test-scene';

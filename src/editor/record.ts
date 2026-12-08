@@ -1,5 +1,5 @@
 // A tile entity record turned or mirrored with its block: the sides it names, the pipe's connections and marks, a
-// head's yaw (TILE-ENTITIES.md).
+// head's yaw (SCHEMATIC.md).
 
 import { COMPOUND_TAGS, type NbtCompound } from '../schematic/nbt';
 import type { Transform } from './meta';

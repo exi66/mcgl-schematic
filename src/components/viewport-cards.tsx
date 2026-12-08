@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import type { NbtCompound, NbtValue } from '../schematic/nbt';
+import type { NbtCompound } from '../schematic/nbt';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { blockDef, blockDescription, blockName } from '../blocks/pool';
@@ -7,6 +7,7 @@ import type { Cell } from '../render/overlays';
 import { blockIndex, type Schematic } from '../schematic/schematic';
 import { BlockIcon } from './BlockIcon';
 import { Frame } from './Frame';
+import { recordRows } from './record-rows';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 
@@ -28,27 +29,16 @@ export interface BlockAt extends Cell {
   record?: NbtCompound;
 }
 
-/** A value of a record as one line: items as "id:damage × count" with the block's name when the item is a block. */
-function recordValue(v: NbtValue): string {
-  if (Array.isArray(v)) return v.map(recordValue).join(', ');
-  if (ArrayBuffer.isView(v)) return Array.from(v as Int8Array).join(' ');
-  if (typeof v !== 'object') return String(v);
-  const { id, Damage: damage, Count: count } = v;
-  if (typeof id !== 'number') return JSON.stringify(v);
-  const meta = typeof damage === 'number' ? damage : 0;
-  const name = blockDef(id) ? ` ${blockName(id, meta)}` : '';
-  return `${id}:${meta}${typeof count === 'number' && count > 1 ? ` × ${count}` : ''}${name}`;
-}
-
-/** What the record holds, without its address. Keys and values are the file's own. */
-function RecordRows({ record }: { record: NbtCompound }) {
-  const rows = Object.entries(record).filter(([k]) => !['id', 'x', 'y', 'z'].includes(k));
+/** What the record of the block holds, in words (record-rows.ts). */
+function RecordRows({ id, meta, record }: { id: number; meta: number; record: NbtCompound }) {
+  const rows = recordRows(id, meta, record);
+  if (rows.length === 0) return null;
   return (
     <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 border-t pt-2 leading-5">
-      {rows.map(([k, v]) => (
-        <Fragment key={k}>
-          <dt className="text-muted-foreground">{k}</dt>
-          <dd className="min-w-0 break-words select-text">{recordValue(v)}</dd>
+      {rows.map(({ label, value }) => (
+        <Fragment key={label}>
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 break-words whitespace-pre-line select-text">{value}</dd>
         </Fragment>
       ))}
     </dl>
@@ -208,7 +198,7 @@ export function InfoCard({
         </div>
       </div>
       {desc && <div className="mt-2 leading-relaxed text-muted-foreground">{desc}</div>}
-      {block.record && <RecordRows record={block.record} />}
+      {block.record && <RecordRows id={block.id} meta={block.meta} record={block.record} />}
       {!blockDef(block.id) && <div className="mt-2 text-muted-foreground">{t('block.stubLong')}</div>}
       {actions.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5">

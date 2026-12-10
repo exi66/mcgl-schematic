@@ -112,6 +112,14 @@ export default function App() {
   const [fullscreen, toggleFullscreen] = useFullscreen();
   const [dragging, setDragging] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
+  // The browser may end a drag without a word (a lost dragleave), which would leave the drop highlight on the page for
+  // good. The page gets no pointer moves during a drag, so the first one says it is over.
+  useEffect(() => {
+    if (!dragging) return;
+    const end = () => setDragging(false);
+    window.addEventListener('pointermove', end);
+    return () => window.removeEventListener('pointermove', end);
+  }, [dragging]);
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
   }, [dark]);
@@ -236,10 +244,13 @@ export default function App() {
             onDragOver={(e) => {
               e.preventDefault();
               // While a plugin window is open, drops are the plugin's (a picture is not a schematic): no highlight, no opening.
-              setDragging(pluginWindow === null);
+              // Only for files: dragged text or a link of the page is nothing to drop here.
+              setDragging(pluginWindow === null && e.dataTransfer.types.includes('Files'));
             }}
             onDragLeave={(e) => {
-              if (e.currentTarget === e.target) setDragging(false);
+              // The drag has left the page (or was cancelled): no element is entered next. The event comes from whatever
+              // child was under the cursor, so its target says nothing.
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
             }}
             onDrop={(e) => {
               e.preventDefault();
@@ -494,8 +505,8 @@ export default function App() {
                   />
                 )}
                 {dragging && (
-                  <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center border-2 border-dashed border-primary bg-primary/10 text-lg font-medium text-primary">
-                    {t('app.dropHere')}
+                  <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center border-2 border-dashed border-primary bg-background/80">
+                    <Frame bodyClassName="px-4 py-2 text-lg font-medium text-primary">{t('app.dropHere')}</Frame>
                   </div>
                 )}
                 {loading && schematic && (

@@ -21,10 +21,7 @@ export function cssColor(css: string, fallback = 0x4da3ff): THREE.Color {
 }
 
 /**
- * Accent for lines in the scene (selection, schematic bounds): the theme's primary. In the dark theme primary is too
+ * Accent for lines in the scene (schematic bounds): the theme's primary. In the dark theme primary is too
  * dark for thin lines on a dark background, so it is lightened there.
  */
 export const accentColor = (_dark: boolean) => cssColor('var(--primary)');
-
-export const accentHoverColor = (_dark: boolean) =>
-  cssColor('color-mix(in oklab, var(--primary) 90%, var(--background))');

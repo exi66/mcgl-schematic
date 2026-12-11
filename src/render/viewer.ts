@@ -121,11 +121,7 @@ export class Viewer {
     (list, target, translucent) => this.addModels(list, translucent, target),
     () => this.requestRender(),
   );
-  private readonly markers = new Markers(
-    this.scene,
-    () => this.requestRender(),
-    () => this.display.dark,
-  );
+  private readonly markers = new Markers(this.scene, () => this.requestRender());
   private schematic?: Schematic;
   private state?: ViewState;
   private vis?: Uint8Array;
@@ -222,7 +218,6 @@ export class Viewer {
     this.renderer.setClearColor(d.background ?? (d.dark ? '#16181d' : '#dfe3ea'), 1);
     if (prev.ortho !== d.ortho) this.rig.orthoChanged(d.ortho);
     if (prev.dark !== d.dark || !this.grid) this.rebuildGrid();
-    if (prev.dark !== d.dark) this.markers.recolor(d.dark);
     if (prev.animate && !d.animate) this.assets.restoreModels();
     this.applyGridVisibility();
     this.requestRender();

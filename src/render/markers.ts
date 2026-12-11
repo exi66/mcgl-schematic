@@ -1,14 +1,13 @@
 import * as THREE from 'three';
-import { disposeObject, makeMeasureBox, type Cell } from './overlays';
-import { accentColor, accentHoverColor } from './theme-color';
+import { boxEdges, disposeObject, HIGHLIGHT, HIGHLIGHT_HOVER, makeMeasureBox, type Cell } from './overlays';
 
 // What is drawn over the scene besides the blocks: the outline of the block under the cursor, of the selected block,
 // the measuring box, and the 3D layers of plugins.
 
 export class Markers {
   private measureObj?: THREE.Group;
-  private selectObj?: THREE.LineSegments;
-  private hoverBox?: THREE.LineSegments;
+  private selectObj?: THREE.Object3D;
+  private hoverBox?: THREE.Object3D;
   private hoverCell: Cell | null = null;
   private selectedCell: Cell | null = null;
   private readonly pluginOverlays = new Map<string, THREE.Object3D>();
@@ -16,15 +15,12 @@ export class Markers {
   constructor(
     private readonly scene: THREE.Scene,
     private readonly requestRender: () => void,
-    private readonly isDark: () => boolean,
   ) {}
 
-  private outline(color: THREE.ColorRepresentation, size = 1.004): THREE.LineSegments {
-    const geo = new THREE.EdgesGeometry(new THREE.BoxGeometry(size, size, size));
-    const l = new THREE.LineSegments(
-      geo,
-      new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 }),
-    );
+  private outline(color: number, size = 1.004): THREE.Object3D {
+    const box = new THREE.BoxGeometry(size, size, size);
+    const l = boxEdges(box, 1, false, color);
+    box.dispose();
     l.renderOrder = 10;
     this.scene.add(l);
     return l;
@@ -32,7 +28,7 @@ export class Markers {
 
   setHover(pos: Cell | null, height = 1): void {
     this.hoverCell = pos;
-    this.hoverBox ??= this.outline(accentHoverColor(this.isDark()));
+    this.hoverBox ??= this.outline(HIGHLIGHT_HOVER);
     this.syncHoverBox();
     if (pos) {
       this.hoverBox.scale.y = height;
@@ -51,7 +47,7 @@ export class Markers {
 
   setSelected(pos: Cell | null, height = 1): void {
     this.selectedCell = pos;
-    this.selectObj ??= this.outline(accentColor(this.isDark()), 1.05);
+    this.selectObj ??= this.outline(HIGHLIGHT, 1.05);
     this.selectObj.visible = pos !== null;
     this.syncHoverBox();
     if (pos) {
@@ -59,11 +55,6 @@ export class Markers {
       this.selectObj.position.set(pos.x + 0.5, pos.y + height / 2, pos.z + 0.5);
     }
     this.requestRender();
-  }
-
-  /** The theme changed: the outlines take the new accent colour. */
-  recolor(dark: boolean): void {
-    if (this.selectObj) (this.selectObj.material as THREE.LineBasicMaterial).color.copy(accentColor(dark));
   }
 
   /** Box between two cells with its dimensions, or null to clear. */

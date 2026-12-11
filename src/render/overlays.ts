@@ -1,6 +1,9 @@
 // Scene helpers: floor grid with side labels, measured box with dimension labels.
 
 import * as THREE from 'three';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 
 /** UI font of the preset, also used for labels drawn on canvases. */
 export const CANVAS_FONT = "'Geist Mono Variable', ui-monospace, monospace";
@@ -155,7 +158,24 @@ function outlinedSprite(text: string): THREE.Sprite {
   return s;
 }
 
-/** Measured box around cells a..b (inclusive): thin white frame, light fill, "W × H × L" in the middle. */
+/** The marks of a selected block and a box: magenta stands out against any block. */
+export const HIGHLIGHT = 0xff00ff;
+/** The block under the cursor: dimmer. Not see-through, or the edges would add up where they meet at the corners. */
+export const HIGHLIGHT_HOVER = 0xcc00cc;
+
+/**
+ * The magenta edges of a box. WebGL draws its own lines one pixel wide, so these are three.js' wide lines (`linewidth`
+ * is in CSS pixels).
+ */
+export function boxEdges(box: THREE.BoxGeometry, opacity: number, depthTest = true, color = HIGHLIGHT): LineSegments2 {
+  const edges = new THREE.EdgesGeometry(box);
+  const geometry = new LineSegmentsGeometry().fromEdgesGeometry(edges);
+  edges.dispose();
+  const material = new LineMaterial({ color, linewidth: 2, transparent: true, opacity, depthTest });
+  return new LineSegments2(geometry, material);
+}
+
+/** Measured box around cells a..b (inclusive): frame, light fill, "W × H × L" in the middle. */
 export function makeMeasureBox(a: Cell, b: Cell): THREE.Group {
   const g = new THREE.Group();
   const min = new THREE.Vector3(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.min(a.z, b.z));
@@ -163,21 +183,15 @@ export function makeMeasureBox(a: Cell, b: Cell): THREE.Group {
   const size = max.clone().sub(min);
   const center = min.clone().add(size.clone().multiplyScalar(0.5));
   const geo = new THREE.BoxGeometry(size.x + 0.02, size.y + 0.02, size.z + 0.02);
-  const frame = new THREE.LineSegments(
-    new THREE.EdgesGeometry(geo),
-    new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 }),
-  );
+  const frame = boxEdges(geo, 0.95);
   frame.position.copy(center);
   frame.renderOrder = 19;
-  const hidden = new THREE.LineSegments(
-    new THREE.EdgesGeometry(geo),
-    new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthTest: false }),
-  );
+  const hidden = boxEdges(geo, 0.3, false);
   hidden.position.copy(center);
   hidden.renderOrder = 18;
   const fill = new THREE.Mesh(
     geo,
-    new THREE.MeshBasicMaterial({ color: 0xbfe3ff, transparent: true, opacity: 0.12, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: HIGHLIGHT, transparent: true, opacity: 0.12, depthWrite: false }),
   );
   fill.position.copy(center);
   fill.renderOrder = 17;

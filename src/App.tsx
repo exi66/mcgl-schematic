@@ -11,6 +11,9 @@ import { Frame } from './components/Frame';
 import { PluginWindow } from './components/PluginWindow';
 import { UnsavedDialog } from './components/UnsavedDialog';
 import { PluginsMenu } from './components/PluginsMenu';
+import { AddPluginDialog } from './components/AddPluginDialog';
+import { PluginBoundary } from './components/PluginBoundary';
+import { restoreDefaults } from './plugins/external';
 import { Toolbar } from './components/Toolbar';
 import { ExportMenu } from './components/ExportMenu';
 import { OpenDialog } from './components/OpenDialog';
@@ -38,7 +41,7 @@ import { z } from 'zod';
 import { CubeLogo } from './components/CubeLogo';
 
 const EXAMPLE = `${import.meta.env.BASE_URL}examples/all-blocks.schematic`;
-/** Five colliders for the БАК particle plugin (src/plugins/bak). */
+/** Five colliders for the БАК particle plugin (a third-party one, connected by default). */
 const EXAMPLE_BAK = `${import.meta.env.BASE_URL}examples/bak.schematic`;
 /** The viewport brings three.js with it: it is loaded when a schematic is shown, not with the welcome page. */
 const Viewport = lazy(() => import('./components/Viewport').then((m) => ({ default: m.Viewport })));
@@ -112,6 +115,7 @@ export default function App() {
   const [fullscreen, toggleFullscreen] = useFullscreen();
   const [dragging, setDragging] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
+  const [addPluginDialog, setAddPluginDialog] = useState(false);
   // The browser may end a drag without a word (a lost dragleave), which would leave the drop highlight on the page for
   // good. The page gets no pointer moves during a drag, so the first one says it is over.
   useEffect(() => {
@@ -218,7 +222,10 @@ export default function App() {
   const {
     pluginWindow,
     windowPlugin,
-    pluginButtons,
+    builtinButtons,
+    external,
+    openExternal,
+    removeExternal,
     togglePluginWindow,
     makeHost,
     makeWindowHost,
@@ -228,7 +235,7 @@ export default function App() {
     measureSlots,
     pluginRun,
     closePlugin,
-  } = usePluginHost({ schematic, editor, viewport, open, guard });
+  } = usePluginHost({ schematic, editor, viewport, open, guard, onError });
   const terrainHd =
     packs.activePackId === BUILTIN_HD_PACK.id ||
     packs.packs.find((p) => p.id === packs.activePackId)?.width === ATLAS_HD_SIZE;
@@ -302,9 +309,17 @@ export default function App() {
                   </h1>
                 </div>
                 <div className="ml-auto flex shrink-0 items-center gap-2">
-                  {pluginButtons.length > 0 && (
-                    <PluginsMenu plugins={pluginButtons} openPlugin={pluginWindow} onPlugin={togglePluginWindow} />
-                  )}
+                  <PluginsMenu
+                    builtin={builtinButtons}
+                    external={external.plugins}
+                    removedDefaults={external.removedDefaults}
+                    openPlugin={pluginWindow}
+                    onPlugin={togglePluginWindow}
+                    onExternal={openExternal}
+                    onRemove={removeExternal}
+                    onAdd={() => setAddPluginDialog(true)}
+                    onRestore={restoreDefaults}
+                  />
                   {schematic && (
                     <Button variant="outline" size="sm" onClick={() => void doc.save()}>
                       <Download /> <span className="max-sm:sr-only">{t('app.download')}</span>
@@ -478,22 +493,24 @@ export default function App() {
                     options={windowPlugin.windowOptions}
                     onClose={() => togglePluginWindow(windowPlugin.id)}
                   >
-                    <Suspense fallback={<div className="p-4 text-xs text-muted-foreground">…</div>}>
+                    <PluginBoundary id={windowPlugin.id} name={windowPlugin.name}>
                       <windowPlugin.Window
                         host={makeWindowHost(windowPlugin)}
                         onClose={() => togglePluginWindow(windowPlugin.id)}
                       />
-                    </Suspense>
+                    </PluginBoundary>
                   </PluginWindow>
                 )}
                 {pluginRun && pluginRun.plugin.Panel && makeHost(pluginRun.plugin) && (
                   <div className="absolute top-3 left-3 z-20 w-80">
-                    <pluginRun.plugin.Panel
-                      host={makeHost(pluginRun.plugin)!}
-                      block={pluginRun.block}
-                      action={pluginRun.action}
-                      onClose={closePlugin}
-                    />
+                    <PluginBoundary id={pluginRun.plugin.id} name={pluginRun.plugin.name}>
+                      <pluginRun.plugin.Panel
+                        host={makeHost(pluginRun.plugin)!}
+                        block={pluginRun.block}
+                        action={pluginRun.action}
+                        onClose={closePlugin}
+                      />
+                    </PluginBoundary>
                   </div>
                 )}
                 {!schematic && (
@@ -522,6 +539,7 @@ export default function App() {
               )}
             </div>
             <HotkeysDialog open={help} onOpenChange={setHelp} />
+            <AddPluginDialog open={addPluginDialog} onOpenChange={setAddPluginDialog} />
             <UnsavedDialog open={doc.pendingLeave !== null} onCancel={doc.cancelLeave} onDiscard={doc.confirmLeave} />
             <OpenDialog
               open={openDialog}

@@ -1,4 +1,3 @@
-import { bak } from './bak';
 import { lhc } from './lhc';
 import { mapart } from './mapart';
 import { registerPlugin } from './registry';
@@ -24,7 +23,6 @@ export type {
 
 export { getPlugins, registerPlugin, usePlugins } from './registry';
 
-// Built-in plugins. Others can be added at any time with registerPlugin() (see api.ts for the contract).
+// Built-in plugins (see api.ts for the contract); third-party ones are loaded by URL (external.ts).
 registerPlugin(mapart);
 registerPlugin(lhc);
-registerPlugin(bak);

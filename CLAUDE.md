@@ -110,12 +110,9 @@ src/plugins/     api.ts (the contract: block-card actions, a panel, a 3D layer, 
                  mapart/ — picture → map. core/color: colors.json (the game's minimap colour table), palette, presets,
                  metrics; core/dither: gimp (GIMP's matching and ditherings, ported), dither; core: minimap (the map of a
                  schematic), convert (picture → palette), build (schematic), picture, session
-                 bak/ — BAK particle: rings in a terminal's card, a player in a source's card; the flight is computed by a
-                 separate hidden simulation service, shared by future simulations (explosion, water;
-                 `VITE_SIMULATED_API_URL`; do not put the simulation rules into this repo), off until the user agrees in its
-                 window to send the schematic. Service: `POST /v1/bak/simulate`, a branch per simulation (answer checked in
-                 core/api.ts), CORS for the published site and localhost:5173 only; the particle is the game's `particle`
-                 model at 1.1; example: public/examples/bak.schematic
+                 external.ts: third-party plugins, ES modules loaded by URL when first needed; the list is saved, the simulation
+                 plugin (БАК) is connected by default. What they get: sdk/bridge.tsx, declared in public/plugin-api.d.ts
+                 (rules: PLUGINS.md)
                  lhc/ — БАК import: a scheme of the LHCreator editor (mc.sinair.net) → a schematic (formats: comments in
                  core/scheme.ts and core/convert.ts)
 src/app/         what the app does without React: loading, file picker, URL state (url.ts: every link parameter),
@@ -164,6 +161,10 @@ After a change to the pool run `pnpm make:blocks-doc` (it remakes the table of t
   offered for now; filling it in (every key of ru.json, see `test/messages.test.ts`) enables English — then add a
   language toggle that calls `setLanguage()`.
 - Plugin strings live in the plugin's folder (`messages.ru.json`, added under the plugin id by `registerPluginMessages`; typed in `src/i18next.d.ts`). A plugin window is lazy (`React.lazy` in the plugin's `index.tsx`).
+- Third-party plugins: `public/plugin-api.d.ts` is a public contract — a change that breaks it needs a new
+  `apiVersion` (`src/plugins/external.ts`). The simulation plugin lives in the private repo of its service
+  (`plugin/` there, served at `/plugin/plugin.js`), with a copy of that file: copy it again after a change. Do not put
+  the simulation rules into this repo.
 - Plugin SDK (`src/plugins/sdk`): plugins import the app only through `api.ts` and `sdk/` (oxlint `no-restricted-imports` forbids render/, editor/, App). `SchematicBuilder` (ranked puts, conflict count, block counts), `runTask` (abort, timeout, progress, one error shape; never throws), `BlockCounts`, UI controls. The host also gives `schematicBytes()` / `selectionBytes()` (gzip .schematic of the whole thing / the editor selection) and closes the plugin window on a phone after `openSchematic`.
 - Plugins (`src/plugins/api.ts`) get the schematic and their own scene layer through `PluginHost` (a window — through
   `PluginWindowHost`, which also works without a schematic); they never touch the viewer or React state directly.

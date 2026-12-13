@@ -1,5 +1,6 @@
 // Plugin contract. A plugin adds tools on top of the schematic: actions for a selected block, a panel opened by
-// an action, its own 3D layer in the scene, and its own content in the app's windows (see `slots`). Plugins are added with registerPlugin() (./registry.ts, re-exported by ./index.ts); built-in ones are registered in ./index.ts.
+// an action, its own 3D layer in the scene, and its own content in the app's windows (see `slots`). Plugins are added with registerPlugin() (./registry.ts, re-exported by ./index.ts); built-in ones are registered in ./index.ts,
+// third-party ones are loaded by ./external.ts (their copy of this contract: public/plugin-api.d.ts).
 //
 
 import type { ComponentType, ReactNode } from 'react';

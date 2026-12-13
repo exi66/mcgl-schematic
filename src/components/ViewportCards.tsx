@@ -7,6 +7,7 @@ import type { Cell } from '../render/overlays';
 import { blockIndex, type Schematic } from '../schematic/schematic';
 import { BlockIcon } from './BlockIcon';
 import { Frame } from './Frame';
+import { PluginSection } from './PluginBoundary';
 import { recordRows } from '../app/record-rows';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
@@ -132,7 +133,7 @@ export function MeasureCard({
       <div className="mt-0.5 text-xs">
         {x0} {y0} {z0} → {x1} {y1} {z1}
       </div>
-      {extra.length > 0 && <div className="mt-2 space-y-2 border-t pt-2 empty:hidden">{extra}</div>}
+      <PluginSection nodes={extra} className="mt-2" />
     </Frame>
   );
 }
@@ -210,7 +211,7 @@ export function InfoCard({
           ))}
         </div>
       )}
-      {extra.length > 0 && <div className="mt-3 space-y-2 border-t pt-2 empty:hidden">{extra}</div>}
+      <PluginSection nodes={extra} className="mt-3" />
     </Frame>
   );
 }

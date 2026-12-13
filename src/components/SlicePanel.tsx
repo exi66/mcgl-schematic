@@ -6,6 +6,7 @@ import { Slider } from '@/components/ui/slider';
 import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { Axis, SliceState } from '../render/viewer';
+import { PluginSection } from './PluginBoundary';
 import { Frame } from './Frame';
 import { Tip } from './Tip';
 
@@ -97,7 +98,7 @@ export function SlicePanel({
           {slice.isolate ? <EyeOff /> : <Eye />}
         </Toggle>
       </Tip>
-      {extra.length > 0 && <div className="space-y-2 border-t pt-2 empty:hidden">{extra}</div>}
+      <PluginSection nodes={extra} />
     </Frame>
   );
 }

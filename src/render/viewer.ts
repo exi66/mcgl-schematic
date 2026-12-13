@@ -91,6 +91,13 @@ const PASSABLE = new Set([
   'none',
 ]);
 
+/** After the browser has painted what is on the page now; a hidden tab paints nothing and is not waited for. */
+const nextPaint = () =>
+  new Promise<void>((resolve) => {
+    if (document.hidden) resolve();
+    else requestAnimationFrame(() => setTimeout(resolve));
+  });
+
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -287,23 +294,41 @@ export class Viewer {
     return this.assets.setTerrainUrl(url);
   }
 
-  /** Sets a new schematic and frames it. */
-  async setSchematic(s: Schematic, state: ViewState): Promise<void> {
+  /** The schematic being put on the screen; settled, it is drawn. */
+  private showing?: Promise<void>;
+
+  /** Sets a new schematic and frames it; resolves when its blocks are in the scene. */
+  setSchematic(s: Schematic, state: ViewState): Promise<void> {
     this.schematic = s;
+    this.state = state;
     this.markers.clearPluginOverlays();
     this.setMeasure(null);
     this.setSelected(null);
+    const showing = this.show(s).finally(() => {
+      if (this.showing === showing) this.showing = undefined;
+    });
+    this.showing = showing;
+    return showing;
+  }
+
+  private async show(s: Schematic): Promise<void> {
     await this.assets.ready;
+    // Meshing holds the thread: let the page paint first (the loader must be there while it runs).
+    await nextPaint();
+    // another schematic was set meanwhile: it is shown by its own call
+    if (this.disposed || this.schematic !== s) return;
     this.rebuildGrid();
-    await this.update(state);
+    this.rebuild();
     this.fit();
   }
 
   /** Re-meshes for a new view state. */
   async update(state: ViewState): Promise<void> {
+    this.state = state;
+    // a schematic on its way is drawn with the latest state
+    if (this.showing) return this.showing;
     await this.assets.ready;
     if (this.disposed || !this.schematic) return;
-    this.state = state;
     this.rebuild();
   }
 

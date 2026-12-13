@@ -1,10 +1,11 @@
-import { Check, CircleAlert, LoaderCircle, Plus, Puzzle, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, CircleAlert, Plus, Puzzle, RotateCcw, Trash2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
+import { Spinner } from '@/components/ui/spinner';
 import type { ExternalPlugin } from '../plugins/external';
 
 export interface PluginButton {
@@ -103,7 +104,7 @@ export function PluginsMenu({
                   disabled={p.plugin !== null && !p.plugin.Window}
                   mark={
                     p.status === 'loading' ? (
-                      <LoaderCircle className="animate-spin" />
+                      <Spinner />
                     ) : p.status === 'failed' ? (
                       <CircleAlert className="text-destructive" />
                     ) : (

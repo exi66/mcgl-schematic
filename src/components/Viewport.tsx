@@ -60,6 +60,8 @@ interface Props {
   /** Explore mode grabbed / released the mouse (the toolbar gives way to the controls hint). */
   onExploreLock: (locked: boolean) => void;
   onError: (msg: string) => void;
+  /** The schematic is in the scene (or could not be put there): there is nothing more to wait for. */
+  onShown: (schematic: Schematic) => void;
   /** Plugin actions for the selected block. */
   blockActions?: (block: BlockAt) => CardAction[];
   /** Plugin content for the block card (see src/plugins `slots.blockInfo`); empty — none. */
@@ -90,6 +92,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
     onMeasureDone,
     onExploreLock,
     onError,
+    onShown,
     blockActions,
     infoSlots,
     measureSlots,
@@ -203,14 +206,19 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
       const pose = pendingPose.current;
       pendingPose.current = undefined;
       if (fresh && pose) v.applyPose(pose);
-    }).catch((e: Error) => onError(e.message));
+    })
+      .catch((e: Error) => onError(e.message))
+      .finally(() => {
+        // not of a schematic that another one has replaced meanwhile
+        if (shownRef.current === schematic) onShown(schematic);
+      });
     setHover(null);
     v.setHover(null);
     if (fresh) {
       setSelected(null);
       setMeasure(null);
     }
-  }, [schematic, view, onError]);
+  }, [schematic, view, onError, onShown]);
 
   // The card reads its block anew on every render: an edit changes it, an erased block has none.
   const card =

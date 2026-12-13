@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 import { addPlugin, PluginLoadError, type LoadErrorCode } from '../plugins/external';
 import { DialogFrame } from './DialogFrame';
 
@@ -60,7 +61,8 @@ function AddForm({ onDone }: { onDone: () => void }) {
       {error && <p className="text-xs text-destructive">{t(`plugins.errors.${error}`)}</p>}
       <DialogFooter>
         <Button type="submit" disabled={busy || !url.trim()}>
-          {busy ? t('app.loading') : t('plugins.add.confirm')}
+          {busy && <Spinner />}
+          {t('plugins.add.confirm')}
         </Button>
       </DialogFooter>
     </form>

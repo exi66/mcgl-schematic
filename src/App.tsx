@@ -8,6 +8,7 @@ import { TerrainHdContext, TerrainUrlContext } from './components/BlockIcon';
 import { HotkeysDialog } from './components/HotkeysDialog';
 import { SlicePanel } from './components/SlicePanel';
 import { Frame } from './components/Frame';
+import { Loader } from './components/Loader';
 import { PluginWindow } from './components/PluginWindow';
 import { UnsavedDialog } from './components/UnsavedDialog';
 import { PluginsMenu } from './components/PluginsMenu';
@@ -23,7 +24,7 @@ import { useViewState } from './hooks/use-view-state';
 import { useDisplaySettings } from './hooks/use-display-settings';
 import type { ViewportHandle } from './components/Viewport';
 import { usePluginHost } from './hooks/use-plugin-host';
-import { blankLike } from './schematic/schematic';
+import { blankLike, type Schematic } from './schematic/schematic';
 import { useEditorHotkeys, useViewerHotkeys, type ViewerActions } from './hooks/use-hotkeys';
 import { useFullscreen } from '@/hooks/use-fullscreen';
 import { EditorPanel } from './components/EditorPanel';
@@ -61,6 +62,8 @@ export default function App() {
   });
   const embed = initial.embed ?? false;
   const [measureMode, setMeasureMode] = useState(false);
+  /** The schematic the scene shows: an opened one is not on the screen until the viewport says so. */
+  const [drawn, setDrawn] = useState<Schematic | null>(null);
   const doc = useDocument({
     // `viewState` is made below: these run later, when a schematic is shown or closed.
     onOpened: (s, first) => viewState.opened(s, first),
@@ -411,6 +414,7 @@ export default function App() {
                       onMeasureDone={() => setMeasureMode(false)}
                       onExploreLock={setExploreLocked}
                       onError={onError}
+                      onShown={setDrawn}
                       blockActions={blockActions}
                       infoSlots={infoSlots}
                       measureSlots={measureSlots}
@@ -526,10 +530,9 @@ export default function App() {
                     <Frame bodyClassName="px-4 py-2 text-lg font-medium text-primary">{t('app.dropHere')}</Frame>
                   </div>
                 )}
-                {loading && schematic && (
-                  <Frame className="absolute top-3 left-1/2 z-30 -translate-x-1/2" bodyClassName="px-3 py-1 text-sm">
-                    {t('app.loading')}
-                  </Frame>
+                {/* From the start of opening until the scene has the blocks: reading, then building. */}
+                {(loading || (schematic && drawn !== schematic)) && (
+                  <Loader label={loading ? t('app.reading') : t('app.building')} />
                 )}
               </main>
               {schematic && editorOn && navMode !== 'explore' && !fullscreen && (
@@ -571,15 +574,10 @@ function Welcome({
   const { t } = useTranslation();
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-background p-4">
-      <div
-        className={cn(
-          'flex max-w-md flex-col items-center gap-4 border bg-card p-8 text-center shadow-sm',
-          loading && 'opacity-70',
-        )}
-      >
+      <div className="flex max-w-md flex-col items-center gap-4 border bg-card p-8 text-center shadow-sm">
         <FolderOpen className="size-10 text-muted-foreground" />
         <div>
-          <p className="text-lg font-semibold">{loading ? t('app.loading') : t('welcome.title')}</p>
+          <p className="text-lg font-semibold">{t('welcome.title')}</p>
           <p className="mt-1 text-sm text-muted-foreground">
             <Trans i18nKey="welcome.text" components={{ code: <code /> }} />
           </p>

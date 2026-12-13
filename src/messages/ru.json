@@ -16,6 +16,8 @@
     "sliceUpTo": "До слоя {{axis}} {{layer}} из {{count}}",
     "dropHere": "Отпустите файл .schematic",
     "loading": "Загрузка…",
+    "reading": "Читаем схематику…",
+    "building": "Строим сцену…",
     "download": "Скачать",
     "unsaved": "Не сохранено"
   },

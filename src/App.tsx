@@ -44,6 +44,7 @@ import { CubeLogo } from './components/CubeLogo';
 const EXAMPLE = `${import.meta.env.BASE_URL}examples/all-blocks.schematic`;
 /** Five colliders for the БАК particle plugin (a third-party one, connected by default). */
 const EXAMPLE_BAK = `${import.meta.env.BASE_URL}examples/bak.schematic`;
+const EXAMPLE_TILES = `${import.meta.env.BASE_URL}examples/tile-entities.schematic`;
 /** The viewport brings three.js with it: it is loaded when a schematic is shown, not with the welcome page. */
 const Viewport = lazy(() => import('./components/Viewport').then((m) => ({ default: m.Viewport })));
 
@@ -523,6 +524,7 @@ export default function App() {
                     onOpen={() => setOpenDialog(true)}
                     onExample={() => void openUrl(EXAMPLE)}
                     onExampleBak={() => void openUrl(EXAMPLE_BAK)}
+                    onExampleTiles={() => void openUrl(EXAMPLE_TILES)}
                   />
                 )}
                 {dragging && (
@@ -565,34 +567,46 @@ function Welcome({
   onOpen,
   onExample,
   onExampleBak,
+  onExampleTiles,
 }: {
   loading: boolean;
   onOpen: () => void;
   onExample: () => void;
   onExampleBak: () => void;
+  onExampleTiles: () => void;
 }) {
   const { t } = useTranslation();
   return (
-    <div className="absolute inset-0 flex items-center justify-center bg-background p-4">
-      <div className="flex max-w-md flex-col items-center gap-4 border bg-card p-8 text-center shadow-sm">
-        <FolderOpen className="size-10 text-muted-foreground" />
-        <div>
-          <p className="text-lg font-semibold">{t('welcome.title')}</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            <Trans i18nKey="welcome.text" components={{ code: <code /> }} />
-          </p>
-        </div>
-        <div className="flex flex-wrap justify-center gap-2">
+    // `m-auto` on the column, not centring on the box: on a low screen it scrolls from the top
+    <div className="absolute inset-0 flex overflow-y-auto bg-background p-4">
+      <div className="m-auto flex w-full max-w-md flex-col gap-3">
+        <div className="flex flex-col items-center gap-4 border bg-card p-8 text-center shadow-sm">
+          <FolderOpen className="size-10 text-muted-foreground" />
+          <div>
+            <p className="text-lg font-semibold">{t('welcome.title')}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              <Trans i18nKey="welcome.text" components={{ code: <code /> }} />
+            </p>
+          </div>
           <Button onClick={onOpen} disabled={loading}>
             {t('welcome.open')}
           </Button>
+        </div>
+        <Frame
+          title={t('welcome.examples')}
+          className="shadow-sm"
+          bodyClassName="flex flex-wrap justify-center gap-2 p-3"
+        >
           <Button variant="outline" onClick={onExample} disabled={loading}>
             {t('welcome.example')}
           </Button>
           <Button variant="outline" onClick={onExampleBak} disabled={loading}>
             {t('welcome.exampleBak')}
           </Button>
-        </div>
+          <Button variant="outline" onClick={onExampleTiles} disabled={loading}>
+            {t('welcome.exampleTiles')}
+          </Button>
+        </Frame>
       </div>
     </div>
   );

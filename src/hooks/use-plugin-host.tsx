@@ -1,11 +1,9 @@
-import i18next from 'i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode, ComponentProps, ComponentType } from 'react';
 import { PluginBoundary } from '../components/PluginBoundary';
 import type { CardAction, ViewportHandle } from '../components/Viewport';
 import type { EditorController } from '../editor/controller';
 import {
-  getPlugins,
   usePlugins,
   type BlockRef,
   type MeasureBox,
@@ -14,7 +12,6 @@ import {
   type PluginSlots,
   type PluginWindowHost,
 } from '../plugins';
-import { loadPlugin, removePlugin, useExternalPlugins, type ExternalPlugin } from '../plugins/external';
 import { blankLike, blockIndex, type Schematic } from '../schematic/schematic';
 import { cropSchematic } from '../schematic/crop';
 import { schematicBytes } from '../schematic/write';
@@ -40,21 +37,14 @@ export interface PluginHostDeps {
   open(job: () => Promise<Schematic>, source: Source): Promise<void>;
   /** Runs the action now, or after the user has decided what to do with an unsaved schematic. */
   guard(action: () => void): void;
-  onError(message: string): void;
 }
 
 /** The plugins as the app uses them: hosts, the window that is open, the block panel, the slots. */
-export function usePluginHost({ schematic, editor, viewport, open, guard, onError }: PluginHostDeps) {
+export function usePluginHost({ schematic, editor, viewport, open, guard }: PluginHostDeps) {
   /** The plugin panel opened by a block action (src/plugins). */
   const [pluginRun, setPluginRun] = useState<{ plugin: Plugin; block: BlockRef; action: string } | null>(null);
   /** The plugin whose window is open (id). */
   const plugins = usePlugins();
-  const external = useExternalPlugins();
-  // What third-party plugins add to the windows of a schematic has to be there with it.
-  useEffect(() => {
-    if (!schematic) return;
-    for (const p of external.plugins) if (p.status === 'idle') void loadPlugin(p.url).catch(() => {});
-  }, [schematic, external.plugins]);
   const [pluginWindow, setPluginWindow] = useState<string | null>(null);
   /** A plugin's 3D layer goes to the viewport (a call, not a read of the ref while rendering). */
   const setPluginOverlay = useCallback(
@@ -79,9 +69,7 @@ export function usePluginHost({ schematic, editor, viewport, open, guard, onErro
           return { id: schematic.blocks[i], meta: schematic.data[i] };
         },
         setOverlay: (object) => {
-          // a removed plugin may still be running (an animation): it draws nothing more
-          if (openSchematicRef.current === schematic && getPlugins().includes(plugin))
-            setPluginOverlay(plugin.id, object);
+          if (openSchematicRef.current === schematic) setPluginOverlay(plugin.id, object);
         },
         // three.js comes with the viewport: not part of the first load
         model: async (name) => (await import('../render/entity-model')).loadEntityModel(name),
@@ -95,9 +83,7 @@ export function usePluginHost({ schematic, editor, viewport, open, guard, onErro
     (plugin: Plugin): PluginWindowHost => ({
       schematic,
       block: (x, y, z) => makeHost(plugin)?.block(x, y, z) ?? { id: 0, meta: 0 },
-      setOverlay: (object) => {
-        if (getPlugins().includes(plugin)) setPluginOverlay(plugin.id, object);
-      },
+      setOverlay: (object) => setPluginOverlay(plugin.id, object),
       ...bytesOf(schematic, editor),
       // What a plugin makes is made like anything else: an empty schematic, then its blocks put on it as one edit of the
       // editor's history. So it is unsaved for the same reason (an edit), and Ctrl+Z takes the plugin's blocks away.
@@ -160,35 +146,13 @@ export function usePluginHost({ schematic, editor, viewport, open, guard, onErro
   const measureSlots = useCallback((box: MeasureBox) => slotNodes('measure', { box }), [slotNodes]);
 
   const windowPlugin = plugins.find((p) => p.id === pluginWindow && p.Window);
-  /** The plugins that came with the app and have a window; the third-party ones are listed by what is connected. */
-  const builtinButtons = plugins
-    .filter((p) => p.Window && !external.plugins.some((e) => e.plugin === p))
-    .map((p) => ({ id: p.id, name: p.name, icon: p.icon }));
+  const pluginButtons = plugins.filter((p) => p.Window).map((p) => ({ id: p.id, name: p.name, icon: p.icon }));
   const togglePluginWindow = useCallback(
     (id: string) => {
       if (pluginWindow) setPluginOverlay(pluginWindow, null);
       setPluginWindow(pluginWindow === id ? null : id);
     },
     [pluginWindow, setPluginOverlay],
-  );
-
-  /** A third-party plugin of the menu: its window opens as soon as the module is there. */
-  const openExternal = useCallback(
-    (entry: ExternalPlugin) => {
-      if (entry.id) togglePluginWindow(entry.id);
-      loadPlugin(entry.url).catch(() => onError(i18next.t('plugins.loadFailed', { name: entry.name })));
-    },
-    [togglePluginWindow, onError],
-  );
-
-  const removeExternal = useCallback(
-    (entry: ExternalPlugin) => {
-      setPluginOverlay(entry.id, null);
-      if (pluginWindow === entry.id) setPluginWindow(null);
-      if (pluginRun && pluginRun.plugin === entry.plugin) setPluginRun(null);
-      removePlugin(entry.url);
-    },
-    [setPluginOverlay, pluginWindow, pluginRun],
   );
 
   const closePlugin = useCallback(() => {
@@ -207,10 +171,7 @@ export function usePluginHost({ schematic, editor, viewport, open, guard, onErro
     plugins,
     pluginWindow,
     windowPlugin,
-    builtinButtons,
-    external,
-    openExternal,
-    removeExternal,
+    pluginButtons,
     togglePluginWindow,
     makeHost,
     makeWindowHost,

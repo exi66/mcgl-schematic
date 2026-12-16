@@ -12,9 +12,7 @@ import { Loader } from './components/Loader';
 import { PluginWindow } from './components/PluginWindow';
 import { UnsavedDialog } from './components/UnsavedDialog';
 import { PluginsMenu } from './components/PluginsMenu';
-import { AddPluginDialog } from './components/AddPluginDialog';
 import { PluginBoundary } from './components/PluginBoundary';
-import { restoreDefaults } from './plugins/external';
 import { Toolbar } from './components/Toolbar';
 import { ExportMenu } from './components/ExportMenu';
 import { OpenDialog } from './components/OpenDialog';
@@ -42,7 +40,7 @@ import { z } from 'zod';
 import { CubeLogo } from './components/CubeLogo';
 
 const EXAMPLE = `${import.meta.env.BASE_URL}examples/all-blocks.schematic`;
-/** Five colliders for the БАК particle plugin (a third-party one, connected by default). */
+/** Five colliders for the БАК particle plugin. */
 const EXAMPLE_BAK = `${import.meta.env.BASE_URL}examples/bak.schematic`;
 const EXAMPLE_TILES = `${import.meta.env.BASE_URL}examples/tile-entities.schematic`;
 /** The viewport brings three.js with it: it is loaded when a schematic is shown, not with the welcome page. */
@@ -119,7 +117,6 @@ export default function App() {
   const [fullscreen, toggleFullscreen] = useFullscreen();
   const [dragging, setDragging] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
-  const [addPluginDialog, setAddPluginDialog] = useState(false);
   // The browser may end a drag without a word (a lost dragleave), which would leave the drop highlight on the page for
   // good. The page gets no pointer moves during a drag, so the first one says it is over.
   useEffect(() => {
@@ -226,10 +223,7 @@ export default function App() {
   const {
     pluginWindow,
     windowPlugin,
-    builtinButtons,
-    external,
-    openExternal,
-    removeExternal,
+    pluginButtons,
     togglePluginWindow,
     makeHost,
     makeWindowHost,
@@ -239,7 +233,7 @@ export default function App() {
     measureSlots,
     pluginRun,
     closePlugin,
-  } = usePluginHost({ schematic, editor, viewport, open, guard, onError });
+  } = usePluginHost({ schematic, editor, viewport, open, guard });
   const terrainHd =
     packs.activePackId === BUILTIN_HD_PACK.id ||
     packs.packs.find((p) => p.id === packs.activePackId)?.width === ATLAS_HD_SIZE;
@@ -313,17 +307,7 @@ export default function App() {
                   </h1>
                 </div>
                 <div className="ml-auto flex shrink-0 items-center gap-2">
-                  <PluginsMenu
-                    builtin={builtinButtons}
-                    external={external.plugins}
-                    removedDefaults={external.removedDefaults}
-                    openPlugin={pluginWindow}
-                    onPlugin={togglePluginWindow}
-                    onExternal={openExternal}
-                    onRemove={removeExternal}
-                    onAdd={() => setAddPluginDialog(true)}
-                    onRestore={restoreDefaults}
-                  />
+                  <PluginsMenu plugins={pluginButtons} openPlugin={pluginWindow} onPlugin={togglePluginWindow} />
                   {schematic && (
                     <Button variant="outline" size="sm" onClick={() => void doc.save()}>
                       <Download /> <span className="max-sm:sr-only">{t('app.download')}</span>
@@ -544,7 +528,6 @@ export default function App() {
               )}
             </div>
             <HotkeysDialog open={help} onOpenChange={setHelp} />
-            <AddPluginDialog open={addPluginDialog} onOpenChange={setAddPluginDialog} />
             <UnsavedDialog open={doc.pendingLeave !== null} onCancel={doc.cancelLeave} onDiscard={doc.confirmLeave} />
             <OpenDialog
               open={openDialog}

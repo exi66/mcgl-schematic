@@ -6,7 +6,7 @@ import { cn } from 'cn';
 /** What a plugin draws: a failure in it takes its own place only, not the app. */
 export function PluginBoundary({ id, name, children }: { id: string; name: string; children: ReactNode }) {
   return (
-    // The attribute is what a third-party plugin's styles are scoped to; the box itself is not laid out.
+    // The attribute marks what is the plugin's (PluginSection looks for it); the box itself is not laid out.
     <div data-plugin={id} className="contents">
       <Catch fallback={<Failed name={name} />}>
         <Suspense fallback={<Spinner className="m-4" />}>{children}</Suspense>
